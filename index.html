@@ -1,0 +1,2523 @@
+<!DOCTYPE html>
+<html lang="en" x-data="app()" :class="{'dark':dark}" class="scroll-smooth">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description"
+    content="Sushantcpp — Software & C++ Developer based in Nepal. Fast, reliable, and practical software solutions.">
+  <meta name="keywords" content="C++ developer, software developer, portfolio, Nepal, systems programming, Qt, Windows">
+  <meta name="author" content="Sushant">
+  <meta property="og:title" content="Sushantcpp — Software &amp; C++ Developer">
+  <meta property="og:description"
+    content="Software developer based in Nepal focused on C++, performance, and practical digital solutions.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://sushant.dev">
+  <title>Sushantcpp — Software &amp; C++ Developer</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="drift-wall.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+  <script>
+(function (global) {
+  function initLiquidEther(container, options = {}) {
+    if (!container || !global.THREE) return null;
+
+    const THREE = global.THREE;
+
+    const {
+      mouseForce = 20,
+      cursorSize = 100,
+      isViscous = false,
+      viscous = 30,
+      iterationsViscous = 32,
+      iterationsPoisson = 32,
+      dt = 0.014,
+      BFECC = true,
+      resolution = 0.5,
+      isBounce = false,
+      colors = ['#5227FF', '#FF9FFC', '#B497CF'],
+      autoDemo = true,
+      autoSpeed = 0.5,
+      autoIntensity = 2.2,
+      takeoverDuration = 0.25,
+      autoResumeDelay = 3000,
+      autoRampDuration = 0.6,
+      backgroundColor = '#000000',
+      lightMode = false
+    } = options;
+
+    function makePaletteTexture(stops) {
+      let arr;
+      if (Array.isArray(stops) && stops.length > 0) {
+        if (stops.length === 1) {
+          arr = [stops[0], stops[0]];
+        } else {
+          arr = stops;
+        }
+      } else {
+        arr = ['#ffffff', '#ffffff'];
+      }
+      const w = arr.length;
+      const data = new Uint8Array(w * 4);
+      for (let i = 0; i < w; i++) {
+        const c = new THREE.Color(arr[i]);
+        data[i * 4 + 0] = Math.round(c.r * 255);
+        data[i * 4 + 1] = Math.round(c.g * 255);
+        data[i * 4 + 2] = Math.round(c.b * 255);
+        data[i * 4 + 3] = 255;
+      }
+      const tex = new THREE.DataTexture(data, w, 1, THREE.RGBAFormat);
+      tex.magFilter = THREE.LinearFilter;
+      tex.minFilter = THREE.LinearFilter;
+      tex.wrapS = THREE.ClampToEdgeWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.generateMipmaps = false;
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    const paletteTex = makePaletteTexture(colors);
+    const bg = new THREE.Color(backgroundColor);
+    const bgVec4 = lightMode ? new THREE.Vector4(bg.r, bg.g, bg.b, 1) : new THREE.Vector4(0, 0, 0, 0);
+
+    class CommonClass {
+      constructor() {
+        this.width = 0;
+        this.height = 0;
+        this.aspect = 1;
+        this.pixelRatio = 1;
+        this.isMobile = false;
+        this.breakpoint = 768;
+        this.fboWidth = null;
+        this.fboHeight = null;
+        this.time = 0;
+        this.delta = 0;
+        this.container = null;
+        this.renderer = null;
+        this.clock = null;
+      }
+      init(container) {
+        this.container = container;
+        this.pixelRatio = Math.min(window.devicePixelRatio || 1, 1.25);
+        this.resize();
+        this.renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true });
+        this.renderer.autoClear = false;
+        this.renderer.setClearColor(new THREE.Color(0x000000), 0);
+        this.renderer.setPixelRatio(this.pixelRatio);
+        this.renderer.setSize(this.width, this.height);
+        this.renderer.domElement.style.width = '100%';
+        this.renderer.domElement.style.height = '100%';
+        this.renderer.domElement.style.display = 'block';
+        this.clock = new THREE.Clock();
+        this.clock.start();
+      }
+      resize() {
+        if (!this.container) return;
+        const rect = this.container.getBoundingClientRect();
+        this.width = Math.max(1, Math.floor(rect.width));
+        this.height = Math.max(1, Math.floor(rect.height));
+        this.aspect = this.width / this.height;
+        if (this.renderer) this.renderer.setSize(this.width, this.height, false);
+      }
+      update() {
+        this.delta = this.clock.getDelta();
+        this.time += this.delta;
+      }
+    }
+    const Common = new CommonClass();
+
+    class MouseClass {
+      constructor() {
+        this.mouseMoved = false;
+        this.coords = new THREE.Vector2();
+        this.targetCoords = new THREE.Vector2();
+        this.coords_old = new THREE.Vector2();
+        this.diff = new THREE.Vector2();
+        this.timer = null;
+        this.container = null;
+        this.docTarget = null;
+        this.listenerTarget = null;
+        this.isHoverInside = false;
+        this.hasUserControl = false;
+        this.isAutoActive = false;
+        this.autoIntensity = 2.0;
+        this.takeoverActive = false;
+        this.takeoverStartTime = 0;
+        this.takeoverDuration = 0.25;
+        this.takeoverFrom = new THREE.Vector2();
+        this.takeoverTo = new THREE.Vector2();
+        this.onInteract = null;
+        this.isInitialized = false;
+        this._onMouseMove = this.onDocumentMouseMove.bind(this);
+        this._onTouchStart = this.onDocumentTouchStart.bind(this);
+        this._onTouchMove = this.onDocumentTouchMove.bind(this);
+        this._onTouchEnd = this.onTouchEnd.bind(this);
+        this._onDocumentLeave = this.onDocumentLeave.bind(this);
+      }
+      init(container) {
+        this.container = container;
+        this.docTarget = container.ownerDocument || null;
+        const defaultView =
+          (this.docTarget && this.docTarget.defaultView) || (typeof window !== 'undefined' ? window : null);
+        if (!defaultView) return;
+        this.listenerTarget = defaultView;
+        this.listenerTarget.addEventListener('mousemove', this._onMouseMove);
+        this.listenerTarget.addEventListener('touchstart', this._onTouchStart, { passive: true });
+        this.listenerTarget.addEventListener('touchmove', this._onTouchMove, { passive: true });
+        this.listenerTarget.addEventListener('touchend', this._onTouchEnd);
+        if (this.docTarget) {
+          this.docTarget.addEventListener('mouseleave', this._onDocumentLeave);
+        }
+      }
+      dispose() {
+        if (this.listenerTarget) {
+          this.listenerTarget.removeEventListener('mousemove', this._onMouseMove);
+          this.listenerTarget.removeEventListener('touchstart', this._onTouchStart);
+          this.listenerTarget.removeEventListener('touchmove', this._onTouchMove);
+          this.listenerTarget.removeEventListener('touchend', this._onTouchEnd);
+        }
+        if (this.docTarget) {
+          this.docTarget.removeEventListener('mouseleave', this._onDocumentLeave);
+        }
+        this.listenerTarget = null;
+        this.docTarget = null;
+        this.container = null;
+      }
+      isPointInside(clientX, clientY) {
+        if (!this.container) return false;
+        const rect = this.container.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return false;
+        return clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom;
+      }
+      updateHoverState(clientX, clientY) {
+        this.isHoverInside = this.isPointInside(clientX, clientY);
+        return this.isHoverInside;
+      }
+      setCoords(x, y) {
+        if (!this.container) return;
+        if (this.timer) window.clearTimeout(this.timer);
+        const rect = this.container.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return;
+        const nx = (x - rect.left) / rect.width;
+        const ny = (y - rect.top) / rect.height;
+        const targetX = nx * 2 - 1;
+        const targetY = -(ny * 2 - 1);
+        this.targetCoords.set(targetX, targetY);
+        if (!this.isInitialized) {
+          this.coords.set(targetX, targetY);
+          this.coords_old.set(targetX, targetY);
+          this.isInitialized = true;
+        }
+        this.mouseMoved = true;
+        this.timer = window.setTimeout(() => {
+          this.mouseMoved = false;
+        }, 100);
+      }
+      setNormalized(nx, ny) {
+        this.targetCoords.set(nx, ny);
+        if (!this.isInitialized) {
+          this.coords.set(nx, ny);
+          this.coords_old.set(nx, ny);
+          this.isInitialized = true;
+        }
+        this.mouseMoved = true;
+      }
+      onDocumentMouseMove(event) {
+        this.updateHoverState(event.clientX, event.clientY);
+        if (this.onInteract) this.onInteract();
+        if (this.isAutoActive && !this.hasUserControl && !this.takeoverActive) {
+          if (!this.container) return;
+          const rect = this.container.getBoundingClientRect();
+          if (rect.width === 0 || rect.height === 0) return;
+          const nx = (event.clientX - rect.left) / rect.width;
+          const ny = (event.clientY - rect.top) / rect.height;
+          this.takeoverFrom.copy(this.coords);
+          this.takeoverTo.set(nx * 2 - 1, -(ny * 2 - 1));
+          this.takeoverStartTime = performance.now();
+          this.takeoverActive = true;
+          this.hasUserControl = true;
+          this.isAutoActive = false;
+          return;
+        }
+        this.setCoords(event.clientX, event.clientY);
+        this.hasUserControl = true;
+      }
+      onDocumentTouchStart(event) {
+        if (event.touches.length !== 1) return;
+        const t = event.touches[0];
+        this.updateHoverState(t.clientX, t.clientY);
+        if (this.onInteract) this.onInteract();
+        this.setCoords(t.clientX, t.clientY);
+        this.hasUserControl = true;
+      }
+      onDocumentTouchMove(event) {
+        if (event.touches.length !== 1) return;
+        const t = event.touches[0];
+        this.updateHoverState(t.clientX, t.clientY);
+        if (this.onInteract) this.onInteract();
+        this.setCoords(t.clientX, t.clientY);
+      }
+      onTouchEnd() {
+        this.isHoverInside = false;
+      }
+      onDocumentLeave() {
+        this.isHoverInside = false;
+      }
+      update() {
+        if (this.takeoverActive) {
+          const t = (performance.now() - this.takeoverStartTime) / (this.takeoverDuration * 1000);
+          if (t >= 1) {
+            this.takeoverActive = false;
+            this.targetCoords.copy(this.takeoverTo);
+            this.coords.copy(this.takeoverTo);
+            this.coords_old.copy(this.coords);
+            this.diff.set(0, 0);
+          } else {
+            const k = t * t * (3 - 2 * t);
+            this.coords.copy(this.takeoverFrom).lerp(this.takeoverTo, k);
+          }
+        } else {
+          this.coords.lerp(this.targetCoords, 0.3);
+        }
+        this.diff.subVectors(this.coords, this.coords_old);
+        this.coords_old.copy(this.coords);
+        if (Math.abs(this.diff.x) < 0.0001 && Math.abs(this.diff.y) < 0.0001) {
+          this.diff.set(0, 0);
+        }
+        if (this.isAutoActive && !this.takeoverActive) this.diff.multiplyScalar(this.autoIntensity);
+      }
+    }
+    const Mouse = new MouseClass();
+
+    class AutoDriver {
+      constructor(mouse, manager, opts) {
+        this.mouse = mouse;
+        this.manager = manager;
+        this.enabled = opts.enabled;
+        this.speed = opts.speed;
+        this.resumeDelay = opts.resumeDelay || 3000;
+        this.rampDurationMs = (opts.rampDuration || 0) * 1000;
+        this.active = false;
+        this.current = new THREE.Vector2(0, 0);
+        this.target = new THREE.Vector2();
+        this.lastTime = performance.now();
+        this.activationTime = 0;
+        this.margin = 0.2;
+        this._tmpDir = new THREE.Vector2();
+        this.pickNewTarget();
+      }
+      pickNewTarget() {
+        const r = Math.random;
+        this.target.set((r() * 2 - 1) * (1 - this.margin), (r() * 2 - 1) * (1 - this.margin));
+      }
+      forceStop() {
+        this.active = false;
+        this.mouse.isAutoActive = false;
+      }
+      update() {
+        if (!this.enabled) return;
+        const now = performance.now();
+        const idle = now - this.manager.lastUserInteraction;
+        if (idle < this.resumeDelay) {
+          if (this.active) this.forceStop();
+          return;
+        }
+        if (this.mouse.isHoverInside) {
+          if (this.active) this.forceStop();
+          return;
+        }
+        if (!this.active) {
+          this.active = true;
+          this.current.copy(this.mouse.coords);
+          this.lastTime = now;
+          this.activationTime = now;
+        }
+        if (!this.active) return;
+        this.mouse.isAutoActive = true;
+        let dtSec = (now - this.lastTime) / 1000;
+        this.lastTime = now;
+        if (dtSec > 0.2) dtSec = 0.016;
+        const dir = this._tmpDir.subVectors(this.target, this.current);
+        const dist = dir.length();
+        if (dist < 0.01) {
+          this.pickNewTarget();
+          return;
+        }
+        dir.normalize();
+        let ramp = 1;
+        if (this.rampDurationMs > 0) {
+          const t = Math.min(1, (now - this.activationTime) / this.rampDurationMs);
+          ramp = t * t * (3 - 2 * t);
+        }
+        const step = this.speed * dtSec * ramp;
+        const move = Math.min(step, dist);
+        this.current.addScaledVector(dir, move);
+        this.mouse.setNormalized(this.current.x, this.current.y);
+      }
+    }
+
+    const face_vert = `
+  attribute vec3 position;
+  uniform vec2 px;
+  uniform vec2 boundarySpace;
+  varying vec2 uv;
+  precision highp float;
+  void main(){
+  vec3 pos = position;
+  vec2 scale = 1.0 - boundarySpace * 2.0;
+  pos.xy = pos.xy * scale;
+  uv = vec2(0.5)+(pos.xy)*0.5;
+  gl_Position = vec4(pos, 1.0);
+}
+`;
+    const line_vert = `
+  attribute vec3 position;
+  uniform vec2 px;
+  precision highp float;
+  varying vec2 uv;
+  void main(){
+  vec3 pos = position;
+  uv = 0.5 + pos.xy * 0.5;
+  vec2 n = sign(pos.xy);
+  pos.xy = abs(pos.xy) - px * 1.0;
+  pos.xy *= n;
+  gl_Position = vec4(pos, 1.0);
+}
+`;
+    const mouse_vert = `
+    precision highp float;
+    attribute vec3 position;
+    attribute vec2 uv;
+    uniform vec2 center;
+    uniform vec2 scale;
+    uniform vec2 px;
+    varying vec2 vUv;
+    void main(){
+    vec2 pos = position.xy * scale * 2.0 * px + center;
+    vUv = uv;
+    gl_Position = vec4(pos, 0.0, 1.0);
+}
+`;
+    const advection_frag = `
+    precision highp float;
+    uniform sampler2D velocity;
+    uniform float dt;
+    uniform bool isBFECC;
+    uniform vec2 fboSize;
+    uniform vec2 px;
+    varying vec2 uv;
+    void main(){
+    vec2 ratio = max(fboSize.x, fboSize.y) / fboSize;
+    if(isBFECC == false){
+        vec2 vel = texture2D(velocity, uv).xy;
+        vec2 uv2 = uv - vel * dt * ratio;
+        vec2 newVel = texture2D(velocity, uv2).xy;
+        gl_FragColor = vec4(newVel * 0.982, 0.0, 0.0);
+    } else {
+        vec2 spot_new = uv;
+        vec2 vel_old = texture2D(velocity, uv).xy;
+        vec2 spot_old = spot_new - vel_old * dt * ratio;
+        vec2 vel_new1 = texture2D(velocity, spot_old).xy;
+        vec2 spot_new2 = spot_old + vel_new1 * dt * ratio;
+        vec2 error = spot_new2 - spot_new;
+        vec2 spot_new3 = spot_new - error / 2.0;
+        vec2 vel_2 = texture2D(velocity, spot_new3).xy;
+        vec2 spot_old2 = spot_new3 - vel_2 * dt * ratio;
+        vec2 newVel2 = texture2D(velocity, spot_old2).xy; 
+        gl_FragColor = vec4(newVel2 * 0.982, 0.0, 0.0);
+    }
+}
+`;
+    const color_frag = `
+    precision highp float;
+    uniform sampler2D velocity;
+    uniform sampler2D palette;
+    uniform vec4 bgColor;
+    uniform bool lightMode;
+    varying vec2 uv;
+    void main(){
+    vec2 vel = texture2D(velocity, uv).xy;
+    float lenv = clamp(length(vel), 0.0, 1.0);
+    vec3 c = texture2D(palette, vec2(lenv, 0.5)).rgb;
+    float peak = max(c.r, max(c.g, c.b));
+    vec3 chroma = clamp(c / max(peak, 0.0001), 0.0, 1.0);
+    chroma = pow(chroma, vec3(1.25));
+    vec3 ink = lightMode ? chroma : c;
+    vec3 outRGB = mix(bgColor.rgb, ink, lenv);
+    float outA = mix(bgColor.a, 1.0, lenv);
+    gl_FragColor = vec4(outRGB, outA);
+}
+`;
+    const divergence_frag = `
+    precision highp float;
+    uniform sampler2D velocity;
+    uniform float dt;
+    uniform vec2 px;
+    varying vec2 uv;
+    void main(){
+    float x0 = texture2D(velocity, uv-vec2(px.x, 0.0)).x;
+    float x1 = texture2D(velocity, uv+vec2(px.x, 0.0)).x;
+    float y0 = texture2D(velocity, uv-vec2(0.0, px.y)).y;
+    float y1 = texture2D(velocity, uv+vec2(0.0, px.y)).y;
+    float divergence = (x1 - x0 + y1 - y0) / 2.0;
+    gl_FragColor = vec4(divergence / dt);
+}
+`;
+    const externalForce_frag = `
+    precision highp float;
+    uniform vec2 force;
+    uniform vec2 center;
+    uniform vec2 scale;
+    uniform vec2 px;
+    varying vec2 vUv;
+    void main(){
+    vec2 circle = (vUv - 0.5) * 2.0;
+    float d = 1.0 - min(length(circle), 1.0);
+    d *= d;
+    gl_FragColor = vec4(force * d, 0.0, 1.0);
+}
+`;
+    const poisson_frag = `
+    precision highp float;
+    uniform sampler2D pressure;
+    uniform sampler2D divergence;
+    uniform vec2 px;
+    varying vec2 uv;
+    void main(){
+    float p0 = texture2D(pressure, uv + vec2(px.x * 2.0, 0.0)).r;
+    float p1 = texture2D(pressure, uv - vec2(px.x * 2.0, 0.0)).r;
+    float p2 = texture2D(pressure, uv + vec2(0.0, px.y * 2.0)).r;
+    float p3 = texture2D(pressure, uv - vec2(0.0, px.y * 2.0)).r;
+    float div = texture2D(divergence, uv).r;
+    float newP = (p0 + p1 + p2 + p3) / 4.0 - div;
+    gl_FragColor = vec4(newP);
+}
+`;
+    const pressure_frag = `
+    precision highp float;
+    uniform sampler2D pressure;
+    uniform sampler2D velocity;
+    uniform vec2 px;
+    uniform float dt;
+    varying vec2 uv;
+    void main(){
+    float step = 1.0;
+    float p0 = texture2D(pressure, uv + vec2(px.x * step, 0.0)).r;
+    float p1 = texture2D(pressure, uv - vec2(px.x * step, 0.0)).r;
+    float p2 = texture2D(pressure, uv + vec2(0.0, px.y * step)).r;
+    float p3 = texture2D(pressure, uv - vec2(0.0, px.y * step)).r;
+    vec2 v = texture2D(velocity, uv).xy;
+    vec2 gradP = vec2(p0 - p1, p2 - p3) * 0.5;
+    v = v - gradP * dt;
+    gl_FragColor = vec4(v, 0.0, 1.0);
+}
+`;
+    const viscous_frag = `
+    precision highp float;
+    uniform sampler2D velocity;
+    uniform sampler2D velocity_new;
+    uniform float v;
+    uniform vec2 px;
+    uniform float dt;
+    varying vec2 uv;
+    void main(){
+    vec2 old = texture2D(velocity, uv).xy;
+    vec2 new0 = texture2D(velocity_new, uv + vec2(px.x * 2.0, 0.0)).xy;
+    vec2 new1 = texture2D(velocity_new, uv - vec2(px.x * 2.0, 0.0)).xy;
+    vec2 new2 = texture2D(velocity_new, uv + vec2(0.0, px.y * 2.0)).xy;
+    vec2 new3 = texture2D(velocity_new, uv - vec2(0.0, px.y * 2.0)).xy;
+    vec2 newv = 4.0 * old + v * dt * (new0 + new1 + new2 + new3);
+    newv /= 4.0 * (1.0 + v * dt);
+    gl_FragColor = vec4(newv, 0.0, 0.0);
+}
+`;
+
+    class ShaderPass {
+      constructor(props) {
+        this.props = props || {};
+        this.uniforms = this.props.material?.uniforms;
+        this.scene = null;
+        this.camera = null;
+        this.material = null;
+        this.geometry = null;
+        this.plane = null;
+      }
+      init() {
+        this.scene = new THREE.Scene();
+        this.camera = new THREE.Camera();
+        if (this.uniforms) {
+          this.material = new THREE.RawShaderMaterial(this.props.material);
+          this.geometry = new THREE.PlaneGeometry(2.0, 2.0);
+          this.plane = new THREE.Mesh(this.geometry, this.material);
+          this.scene.add(this.plane);
+        }
+      }
+      update() {
+        Common.renderer.setRenderTarget(this.props.output || null);
+        Common.renderer.render(this.scene, this.camera);
+        Common.renderer.setRenderTarget(null);
+      }
+    }
+
+    class Advection extends ShaderPass {
+      constructor(simProps) {
+        super({
+          material: {
+            vertexShader: face_vert,
+            fragmentShader: advection_frag,
+            uniforms: {
+              boundarySpace: { value: simProps.cellScale },
+              px: { value: simProps.cellScale },
+              fboSize: { value: simProps.fboSize },
+              velocity: { value: simProps.src.texture },
+              dt: { value: simProps.dt },
+              isBFECC: { value: true }
+            }
+          },
+          output: simProps.dst
+        });
+        this.uniforms = this.props.material.uniforms;
+        this.init();
+      }
+      init() {
+        super.init();
+        this.createBoundary();
+      }
+      createBoundary() {
+        const boundaryG = new THREE.BufferGeometry();
+        const vertices_boundary = new Float32Array([
+          -1, -1, 0, -1, 1, 0, -1, 1, 0, 1, 1, 0, 1, 1, 0, 1, -1, 0, 1, -1, 0, -1, -1, 0
+        ]);
+        boundaryG.setAttribute('position', new THREE.BufferAttribute(vertices_boundary, 3));
+        const boundaryM = new THREE.RawShaderMaterial({
+          vertexShader: line_vert,
+          fragmentShader: advection_frag,
+          uniforms: this.uniforms
+        });
+        this.line = new THREE.LineSegments(boundaryG, boundaryM);
+        this.scene.add(this.line);
+      }
+      update({ dt, isBounce, BFECC }) {
+        this.uniforms.dt.value = dt;
+        this.line.visible = isBounce;
+        this.uniforms.isBFECC.value = BFECC;
+        super.update();
+      }
+    }
+
+    class ExternalForce extends ShaderPass {
+      constructor(simProps) {
+        super({ output: simProps.dst });
+        this.init(simProps);
+      }
+      init(simProps) {
+        super.init();
+        const mouseG = new THREE.PlaneGeometry(1, 1);
+        const mouseM = new THREE.RawShaderMaterial({
+          vertexShader: mouse_vert,
+          fragmentShader: externalForce_frag,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          uniforms: {
+            px: { value: simProps.cellScale },
+            force: { value: new THREE.Vector2(0.0, 0.0) },
+            center: { value: new THREE.Vector2(0.0, 0.0) },
+            scale: { value: new THREE.Vector2(simProps.cursor_size, simProps.cursor_size) }
+          }
+        });
+        this.mouse = new THREE.Mesh(mouseG, mouseM);
+        this.scene.add(this.mouse);
+      }
+      update(props) {
+        const forceX = (Mouse.diff.x / 2) * props.mouse_force;
+        const forceY = (Mouse.diff.y / 2) * props.mouse_force;
+        const cursorSizeX = props.cursor_size * props.cellScale.x;
+        const cursorSizeY = props.cursor_size * props.cellScale.y;
+        const centerX = Math.min(
+          Math.max(Mouse.coords.x, -1 + cursorSizeX + props.cellScale.x * 2),
+          1 - cursorSizeX - props.cellScale.x * 2
+        );
+        const centerY = Math.min(
+          Math.max(Mouse.coords.y, -1 + cursorSizeY + props.cellScale.y * 2),
+          1 - cursorSizeY - props.cellScale.y * 2
+        );
+        const uniforms = this.mouse.material.uniforms;
+        uniforms.force.value.set(forceX, forceY);
+        uniforms.center.value.set(centerX, centerY);
+        uniforms.scale.value.set(props.cursor_size, props.cursor_size);
+        super.update();
+      }
+    }
+
+    class Viscous extends ShaderPass {
+      constructor(simProps) {
+        super({
+          material: {
+            vertexShader: face_vert,
+            fragmentShader: viscous_frag,
+            uniforms: {
+              boundarySpace: { value: simProps.boundarySpace },
+              velocity: { value: simProps.src.texture },
+              velocity_new: { value: simProps.dst_.texture },
+              v: { value: simProps.viscous },
+              px: { value: simProps.cellScale },
+              dt: { value: simProps.dt }
+            }
+          },
+          output: simProps.dst,
+          output0: simProps.dst_,
+          output1: simProps.dst
+        });
+        this.init();
+      }
+      update({ viscous, iterations, dt }) {
+        let fbo_in, fbo_out;
+        this.uniforms.v.value = viscous;
+        for (let i = 0; i < iterations; i++) {
+          if (i % 2 === 0) {
+            fbo_in = this.props.output0;
+            fbo_out = this.props.output1;
+          } else {
+            fbo_in = this.props.output1;
+            fbo_out = this.props.output0;
+          }
+          this.uniforms.velocity_new.value = fbo_in.texture;
+          this.props.output = fbo_out;
+          this.uniforms.dt.value = dt;
+          super.update();
+        }
+        return fbo_out;
+      }
+    }
+
+    class Divergence extends ShaderPass {
+      constructor(simProps) {
+        super({
+          material: {
+            vertexShader: face_vert,
+            fragmentShader: divergence_frag,
+            uniforms: {
+              boundarySpace: { value: simProps.boundarySpace },
+              velocity: { value: simProps.src.texture },
+              px: { value: simProps.cellScale },
+              dt: { value: simProps.dt }
+            }
+          },
+          output: simProps.dst
+        });
+        this.init();
+      }
+      update({ vel }) {
+        this.uniforms.velocity.value = vel.texture;
+        super.update();
+      }
+    }
+
+    class Poisson extends ShaderPass {
+      constructor(simProps) {
+        super({
+          material: {
+            vertexShader: face_vert,
+            fragmentShader: poisson_frag,
+            uniforms: {
+              boundarySpace: { value: simProps.boundarySpace },
+              pressure: { value: simProps.dst_.texture },
+              divergence: { value: simProps.src.texture },
+              px: { value: simProps.cellScale }
+            }
+          },
+          output: simProps.dst,
+          output0: simProps.dst_,
+          output1: simProps.dst
+        });
+        this.init();
+      }
+      update({ iterations }) {
+        let p_in, p_out;
+        for (let i = 0; i < iterations; i++) {
+          if (i % 2 === 0) {
+            p_in = this.props.output0;
+            p_out = this.props.output1;
+          } else {
+            p_in = this.props.output1;
+            p_out = this.props.output0;
+          }
+          this.uniforms.pressure.value = p_in.texture;
+          this.props.output = p_out;
+          super.update();
+        }
+        return p_out;
+      }
+    }
+
+    class Pressure extends ShaderPass {
+      constructor(simProps) {
+        super({
+          material: {
+            vertexShader: face_vert,
+            fragmentShader: pressure_frag,
+            uniforms: {
+              boundarySpace: { value: simProps.boundarySpace },
+              pressure: { value: simProps.src_p.texture },
+              velocity: { value: simProps.src_v.texture },
+              px: { value: simProps.cellScale },
+              dt: { value: simProps.dt }
+            }
+          },
+          output: simProps.dst
+        });
+        this.init();
+      }
+      update({ vel, pressure }) {
+        this.uniforms.velocity.value = vel.texture;
+        this.uniforms.pressure.value = pressure.texture;
+        super.update();
+      }
+    }
+
+    class Simulation {
+      constructor(options) {
+        this.options = {
+          iterations_poisson: iterationsPoisson,
+          iterations_viscous: iterationsViscous,
+          mouse_force: mouseForce,
+          resolution: resolution,
+          cursor_size: cursorSize,
+          viscous: viscous,
+          isBounce: isBounce,
+          dt: dt,
+          isViscous: isViscous,
+          BFECC: BFECC,
+          ...options
+        };
+        this.fbos = {
+          vel_0: null,
+          vel_1: null,
+          vel_viscous0: null,
+          vel_viscous1: null,
+          div: null,
+          pressure_0: null,
+          pressure_1: null
+        };
+        this.fboSize = new THREE.Vector2();
+        this.cellScale = new THREE.Vector2();
+        this.boundarySpace = new THREE.Vector2();
+        this.init();
+      }
+      init() {
+        this.calcSize();
+        this.createAllFBO();
+        this.createShaderPass();
+      }
+      getFloatType() {
+        const isIOS = /(iPad|iPhone|iPod)/i.test(navigator.userAgent);
+        return isIOS ? THREE.HalfFloatType : THREE.FloatType;
+      }
+      createAllFBO() {
+        const type = this.getFloatType();
+        const opts = {
+          type,
+          depthBuffer: false,
+          stencilBuffer: false,
+          minFilter: THREE.LinearFilter,
+          magFilter: THREE.LinearFilter,
+          wrapS: THREE.ClampToEdgeWrapping,
+          wrapT: THREE.ClampToEdgeWrapping
+        };
+        for (let key in this.fbos) {
+          this.fbos[key] = new THREE.WebGLRenderTarget(this.fboSize.x, this.fboSize.y, opts);
+        }
+      }
+      createShaderPass() {
+        this.advection = new Advection({
+          cellScale: this.cellScale,
+          fboSize: this.fboSize,
+          dt: this.options.dt,
+          src: this.fbos.vel_0,
+          dst: this.fbos.vel_1
+        });
+        this.externalForce = new ExternalForce({
+          cellScale: this.cellScale,
+          cursor_size: this.options.cursor_size,
+          dst: this.fbos.vel_1
+        });
+        this.viscous = new Viscous({
+          cellScale: this.cellScale,
+          boundarySpace: this.boundarySpace,
+          viscous: this.options.viscous,
+          src: this.fbos.vel_1,
+          dst: this.fbos.vel_viscous1,
+          dst_: this.fbos.vel_viscous0,
+          dt: this.options.dt
+        });
+        this.divergence = new Divergence({
+          cellScale: this.cellScale,
+          boundarySpace: this.boundarySpace,
+          src: this.fbos.vel_viscous0,
+          dst: this.fbos.div,
+          dt: this.options.dt
+        });
+        this.poisson = new Poisson({
+          cellScale: this.cellScale,
+          boundarySpace: this.boundarySpace,
+          src: this.fbos.div,
+          dst: this.fbos.pressure_1,
+          dst_: this.fbos.pressure_0
+        });
+        this.pressure = new Pressure({
+          cellScale: this.cellScale,
+          boundarySpace: this.boundarySpace,
+          src_p: this.fbos.pressure_0,
+          src_v: this.fbos.vel_viscous0,
+          dst: this.fbos.vel_0,
+          dt: this.options.dt
+        });
+      }
+      calcSize() {
+        const width = Math.max(1, Math.round(this.options.resolution * Common.width));
+        const height = Math.max(1, Math.round(this.options.resolution * Common.height));
+        const px_x = 1.0 / width;
+        const px_y = 1.0 / height;
+        this.cellScale.set(px_x, px_y);
+        this.fboSize.set(width, height);
+      }
+      resize() {
+        this.calcSize();
+        for (let key in this.fbos) {
+          this.fbos[key].setSize(this.fboSize.x, this.fboSize.y);
+        }
+      }
+      update() {
+        if (this.options.isBounce) {
+          this.boundarySpace.set(0, 0);
+        } else {
+          this.boundarySpace.copy(this.cellScale);
+        }
+        this.advection.update({
+          dt: this.options.dt,
+          isBounce: this.options.isBounce,
+          BFECC: this.options.BFECC
+        });
+        this.externalForce.update({
+          cursor_size: this.options.cursor_size,
+          mouse_force: this.options.mouse_force,
+          cellScale: this.cellScale
+        });
+        let vel = this.fbos.vel_1;
+        if (this.options.isViscous) {
+          vel = this.viscous.update({
+            viscous: this.options.viscous,
+            iterations: this.options.iterations_viscous,
+            dt: this.options.dt
+          });
+        }
+        this.divergence.update({ vel });
+        const pressure = this.poisson.update({
+          iterations: this.options.iterations_poisson
+        });
+        this.pressure.update({ vel, pressure });
+      }
+    }
+
+    class Output {
+      constructor() {
+        this.init();
+      }
+      init() {
+        this.simulation = new Simulation();
+        this.scene = new THREE.Scene();
+        this.camera = new THREE.Camera();
+        this.output = new THREE.Mesh(
+          new THREE.PlaneGeometry(2, 2),
+          new THREE.RawShaderMaterial({
+            vertexShader: face_vert,
+            fragmentShader: color_frag,
+            transparent: true,
+            depthWrite: false,
+            uniforms: {
+              velocity: { value: this.simulation.fbos.vel_0.texture },
+              boundarySpace: { value: new THREE.Vector2() },
+              palette: { value: paletteTex },
+              bgColor: { value: bgVec4 },
+              lightMode: { value: lightMode }
+            }
+          })
+        );
+        this.scene.add(this.output);
+      }
+      addScene(mesh) {
+        this.scene.add(mesh);
+      }
+      resize() {
+        this.simulation.resize();
+      }
+      render() {
+        Common.renderer.setRenderTarget(null);
+        Common.renderer.render(this.scene, this.camera);
+      }
+      update() {
+        this.simulation.update();
+        this.render();
+      }
+    }
+
+    class WebGLManager {
+      constructor(props) {
+        this.props = props;
+        Common.init(props.$wrapper);
+        Mouse.init(props.$wrapper);
+        Mouse.autoIntensity = props.autoIntensity;
+        Mouse.takeoverDuration = props.takeoverDuration;
+        this.lastUserInteraction = performance.now();
+        Mouse.onInteract = () => {
+          this.lastUserInteraction = performance.now();
+          if (this.autoDriver) this.autoDriver.forceStop();
+          if (!document.hidden) this.start();
+        };
+        this.autoDriver = new AutoDriver(Mouse, this, {
+          enabled: props.autoDemo,
+          speed: props.autoSpeed,
+          resumeDelay: props.autoResumeDelay,
+          rampDuration: props.autoRampDuration
+        });
+        this.lastFrameTime = 0;
+        this.rafId = null;
+        this.init();
+        this._loop = this.loop.bind(this);
+        this._resize = this.resize.bind(this);
+        window.addEventListener('resize', this._resize);
+        this._onVisibility = () => {
+          const hidden = document.hidden;
+          if (hidden) {
+            this.pause();
+          } else {
+            this.start();
+          }
+        };
+        document.addEventListener('visibilitychange', this._onVisibility);
+        this.running = false;
+      }
+      init() {
+        this.props.$wrapper.prepend(Common.renderer.domElement);
+        this.output = new Output();
+      }
+      resize() {
+        Common.resize();
+        this.output.resize();
+      }
+      render() {
+        if (this.autoDriver) this.autoDriver.update();
+        Mouse.update();
+        Common.update();
+        this.output.update();
+        const pointerSettled = !Mouse.mouseMoved && !Mouse.takeoverActive &&
+          Math.abs(Mouse.diff.x) < 0.0001 && Math.abs(Mouse.diff.y) < 0.0001;
+        if (!this.autoDriver.enabled && pointerSettled &&
+            performance.now() - this.lastUserInteraction > 900) {
+          this.pause();
+        }
+      }
+      loop(timestamp) {
+        this.rafId = null;
+        if (!this.running) return;
+        const now = timestamp || performance.now();
+        const elapsed = now - this.lastFrameTime;
+        if (elapsed >= 1000 / 45) {
+          this.lastFrameTime = now - (elapsed % (1000 / 45));
+          this.render();
+        }
+        if (this.running) this.rafId = requestAnimationFrame(this._loop);
+      }
+      start() {
+        if (this.running) return;
+        this.running = true;
+        this.lastFrameTime = 0;
+        this.rafId = requestAnimationFrame(this._loop);
+      }
+      pause() {
+        this.running = false;
+        if (this.rafId !== null) cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+      dispose() {
+        try {
+          window.removeEventListener('resize', this._resize);
+          document.removeEventListener('visibilitychange', this._onVisibility);
+          Mouse.dispose();
+          if (Common.renderer) {
+            const canvas = Common.renderer.domElement;
+            if (canvas && canvas.parentNode) canvas.parentNode.removeChild(canvas);
+            Common.renderer.dispose();
+            Common.renderer.forceContextLoss();
+          }
+        } catch (e) {}
+      }
+    }
+
+    container.style.position = container.style.position || 'fixed';
+    container.style.overflow = 'hidden';
+
+    const webgl = new WebGLManager({
+      $wrapper: container,
+      autoDemo,
+      autoSpeed,
+      autoIntensity,
+      takeoverDuration,
+      autoResumeDelay,
+      autoRampDuration
+    });
+
+    webgl.start();
+    return webgl;
+  }
+
+  global.initLiquidEther = initLiquidEther;
+})(typeof window !== 'undefined' ? window : this);
+
+</script>
+  <script>
+(function (global) {
+  function initTextType(element, options = {}) {
+    if (!element) return;
+
+    const {
+      items = [
+        { prefix: "Hi, I'm ", highlight: "Sushant" },
+        { prefix: "I Build ", highlight: "Software" }
+      ],
+      typingSpeed = 70,
+      initialDelay = 0,
+      pauseDuration = 1800,
+      deletingSpeed = 35,
+      loop = true,
+      showCursor = true,
+      cursorCharacter = '|',
+      cursorBlinkDuration = 0.5,
+      highlightColors = ['#C084FC', '#A855F7', '#E879F9']
+    } = options;
+
+    element.innerHTML = '';
+    element.className = (element.className || '') + ' text-type inline-flex items-center flex-wrap';
+
+    const prefixSpan = document.createElement('span');
+    prefixSpan.className = 'text-type__prefix text-zinc-900 dark:text-white mr-2';
+
+    const highlightSpan = document.createElement('span');
+    highlightSpan.className = 'text-type__highlight font-bold text-purple-400 drop-shadow-[0_0_20px_rgba(168,85,247,0.5)]';
+
+    element.appendChild(prefixSpan);
+    element.appendChild(highlightSpan);
+
+    let cursorSpan = null;
+    if (showCursor) {
+      cursorSpan = document.createElement('span');
+      cursorSpan.className = 'text-type__cursor font-bold ml-1 text-purple-400 inline-block';
+      cursorSpan.textContent = cursorCharacter;
+      element.appendChild(cursorSpan);
+
+      if (global.gsap) {
+        global.gsap.set(cursorSpan, { opacity: 1 });
+        global.gsap.to(cursorSpan, {
+          opacity: 0,
+          duration: cursorBlinkDuration,
+          repeat: -1,
+          yoyo: true,
+          ease: 'power2.inOut'
+        });
+      }
+    }
+
+    let itemIndex = 0;
+    let charIndex = 0;
+    let isDeleting = false;
+
+    function tick() {
+      let rawItem = items[itemIndex];
+      let currentItem = typeof rawItem === 'string' 
+        ? { prefix: '', highlight: rawItem } 
+        : rawItem;
+
+      const prefixText = currentItem.prefix || '';
+      const highlightText = currentItem.highlight || '';
+      const fullText = prefixText + highlightText;
+      const prefixLength = prefixText.length;
+      
+      const currentColor = highlightColors[itemIndex % highlightColors.length] || '#C084FC';
+      highlightSpan.style.color = currentColor;
+      if (cursorSpan) cursorSpan.style.color = currentColor;
+
+      if (isDeleting) {
+        charIndex--;
+      } else {
+        charIndex++;
+      }
+
+      if (charIndex <= prefixLength) {
+        prefixSpan.textContent = fullText.substring(0, charIndex);
+        highlightSpan.textContent = '';
+      } else {
+        prefixSpan.textContent = prefixText;
+        highlightSpan.textContent = fullText.substring(prefixLength, charIndex);
+      }
+
+      let delta = isDeleting ? deletingSpeed : typingSpeed;
+
+      if (!isDeleting && charIndex === fullText.length) {
+        if (!loop && itemIndex === items.length - 1) return;
+        delta = pauseDuration;
+        isDeleting = true;
+      } else if (isDeleting && charIndex === 0) {
+        isDeleting = false;
+        itemIndex = (itemIndex + 1) % items.length;
+        delta = 350;
+      }
+
+      setTimeout(tick, delta);
+    }
+
+    setTimeout(tick, initialDelay);
+  }
+
+  global.initTextType = initTextType;
+})(typeof window !== 'undefined' ? window : this);
+
+</script>
+  <script>
+(function (global) {
+  function initClickSpark(options = {}) {
+    const {
+      sparkColor = '#C084FC',
+      sparkSize = 12,
+      sparkRadius = 25,
+      sparkCount = 10,
+      duration = 450,
+      easing = 'ease-out',
+      extraScale = 1.2
+    } = options;
+
+    const canvas = document.createElement('canvas');
+    canvas.id = 'click-spark-canvas';
+    canvas.style.position = 'fixed';
+    canvas.style.top = '0';
+    canvas.style.left = '0';
+    canvas.style.width = '100vw';
+    canvas.style.height = '100vh';
+    canvas.style.pointerEvents = 'none';
+    canvas.style.zIndex = '99999';
+    canvas.style.userSelect = 'none';
+    document.body.appendChild(canvas);
+
+    const ctx = canvas.getContext('2d');
+    let sparks = [];
+    let animating = false;
+
+    function resizeCanvas() {
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = window.innerWidth * dpr;
+      canvas.height = window.innerHeight * dpr;
+    }
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
+
+    function easeFunc(t) {
+      switch (easing) {
+        case 'linear':
+          return t;
+        case 'ease-in':
+          return t * t;
+        case 'ease-in-out':
+          return t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
+        default:
+          return t * (2 - t);
+      }
+    }
+
+    function draw(timestamp) {
+      if (sparks.length === 0) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        animating = false;
+        return;
+      }
+      const dpr = window.devicePixelRatio || 1;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      sparks = sparks.filter(spark => {
+        const elapsed = timestamp - spark.startTime;
+        if (elapsed >= duration) return false;
+
+        const progress = elapsed / duration;
+        const eased = easeFunc(progress);
+
+        const currentDistance = eased * sparkRadius * extraScale * dpr;
+        const lineLength = sparkSize * (1 - eased) * dpr;
+
+        const x1 = spark.x * dpr + currentDistance * Math.cos(spark.angle);
+        const y1 = spark.y * dpr + currentDistance * Math.sin(spark.angle);
+        const x2 = spark.x * dpr + (currentDistance + lineLength) * Math.cos(spark.angle);
+        const y2 = spark.y * dpr + (currentDistance + lineLength) * Math.sin(spark.angle);
+
+        ctx.strokeStyle = spark.color || sparkColor;
+        ctx.lineWidth = 2.5 * dpr;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        return true;
+      });
+
+      if (sparks.length > 0) {
+        requestAnimationFrame(draw);
+      } else {
+        animating = false;
+      }
+    }
+
+    window.addEventListener('click', e => {
+      const x = e.clientX;
+      const y = e.clientY;
+      const now = performance.now();
+      const palette = ['#C084FC', '#A855F7', '#E879F9', '#FFFFFF', '#818CF8'];
+
+      const newSparks = Array.from({ length: sparkCount }, (_, i) => ({
+        x,
+        y,
+        angle: (2 * Math.PI * i) / sparkCount,
+        startTime: now,
+        color: palette[i % palette.length]
+      }));
+
+      sparks.push(...newSparks);
+      if (!animating) {
+        animating = true;
+        requestAnimationFrame(draw);
+      }
+    });
+  }
+
+  global.initClickSpark = initClickSpark;
+})(typeof window !== 'undefined' ? window : this);
+
+</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=PT+Sans:ital,wght@0,400;0,700;1,400&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500&display=swap"
+    rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { display: ['PT Sans', 'sans-serif'], body: ['DM Sans', 'sans-serif'] },
+          colors: { accent: '#A855F7', 'accent-light': '#C084FC' }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box
+    }
+
+    html,
+    body {
+      font-family: 'DM Sans', sans-serif
+    }
+
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6 {
+      font-family: 'PT Sans', sans-serif
+    }
+
+    body {
+      transition: background-color .3s, color .3s
+    }
+
+    .scroll-progress {
+      position: fixed;
+      inset: 0 0 auto;
+      z-index: 100;
+      height: 3px;
+      transform: scaleX(0);
+      transform-origin: left center;
+      background: linear-gradient(90deg, #A855F7, #E879F9, #C084FC);
+      box-shadow: 0 0 12px rgba(192, 132, 252, .6);
+      pointer-events: none;
+    }
+
+    /* noise overlay */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      opacity: .35;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.05'/%3E%3C/svg%3E")
+    }
+
+    /* scrollbar */
+    ::-webkit-scrollbar {
+      width: 5px
+    }
+
+    ::-webkit-scrollbar-track {
+      background: transparent
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: #A855F7;
+      border-radius: 99px
+    }
+
+    /* reveal on scroll */
+    .reveal {
+      opacity: 0;
+      transform: translate3d(0, 30px, 0) scale(.985);
+      transition: opacity .65s cubic-bezier(.16, 1, .3, 1), transform .65s cubic-bezier(.16, 1, .3, 1)
+    }
+
+    .reveal.in {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1)
+    }
+
+    .d1 {
+      transition-delay: .08s
+    }
+
+    .d2 {
+      transition-delay: .16s
+    }
+
+    .d3 {
+      transition-delay: .24s
+    }
+
+    .d4 {
+      transition-delay: .32s
+    }
+
+    .d5 {
+      transition-delay: .4s
+    }
+
+    .scroll-3d-zone {
+      perspective: 1100px;
+    }
+
+    .scroll-3d {
+      transform-style: preserve-3d;
+      transform-origin: center center;
+      backface-visibility: hidden;
+      will-change: rotate, translate;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .reveal {
+        opacity: 1;
+        transform: none;
+        transition: none;
+      }
+
+      .scroll-progress {
+        display: none;
+      }
+
+      .scroll-3d {
+        will-change: auto;
+      }
+    }
+
+    /* nav underline animation */
+    .nl {
+      position: relative
+    }
+
+    .nl::after {
+      content: '';
+      position: absolute;
+      bottom: -2px;
+      left: 0;
+      width: 0;
+      height: 1.5px;
+      background: currentColor;
+      transition: width .22s cubic-bezier(.4, 0, .2, 1)
+    }
+
+    .nl:hover::after,
+    .nl.on::after {
+      width: 100%
+    }
+
+    .nl.on {
+      font-weight: 500
+    }
+
+    /* shimmer button */
+    .shimmer {
+      position: relative;
+      overflow: hidden
+    }
+
+    .shimmer::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: -100%;
+      width: 60%;
+      height: 100%;
+      background: rgba(255, 255, 255, .18);
+      transform: skewX(-20deg);
+      transition: left .4s cubic-bezier(.4, 0, .2, 1)
+    }
+
+    .shimmer:hover::after {
+      left: 160%
+    }
+
+    /* photo frames */
+    .pf {
+      overflow: hidden;
+      background: #d4d4d8
+    }
+
+    .pf img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block
+    }
+
+    /* card hover */
+    .card-h {
+      transition: transform .28s cubic-bezier(.4, 0, .2, 1), border-color .18s
+    }
+
+    .card-h:hover {
+      transform: translateY(-4px)
+    }
+
+    #work article {
+      background: linear-gradient(145deg, rgba(39, 23, 68, .82), rgba(12, 10, 24, .94));
+      border-color: rgba(168, 85, 247, .28);
+      box-shadow: 0 18px 45px rgba(3, 2, 12, .28), inset 0 1px 0 rgba(255, 255, 255, .06);
+    }
+
+    #work article:hover {
+      border-color: rgba(192, 132, 252, .7);
+      box-shadow: 0 24px 60px rgba(76, 29, 149, .28), inset 0 1px 0 rgba(255, 255, 255, .1);
+    }
+
+    .theme-pull {
+      --cord-length: clamp(180px, 34vh, 300px);
+      --pull-distance: 0px;
+      position: fixed;
+      top: 0;
+      right: clamp(10px, 2.5vw, 34px);
+      z-index: 60;
+      width: 56px;
+      height: calc(var(--cord-length) + var(--pull-distance) + 78px);
+      pointer-events: none;
+    }
+
+    .theme-pull__mount {
+      position: absolute;
+      top: 0;
+      left: 50%;
+      width: 16px;
+      height: 8px;
+      transform: translateX(-50%);
+      border-radius: 0 0 5px 5px;
+      background: linear-gradient(90deg, #55432d, #d7bd8c 35%, #826943 72%, #3a2c20);
+      box-shadow: 0 2px 4px rgba(0, 0, 0, .45);
+    }
+
+    .theme-pull__cord {
+      position: absolute;
+      top: 0;
+      left: 50%;
+      width: 9px;
+      height: calc(var(--cord-length) + var(--pull-distance));
+      transform: translateX(-50%);
+      background: repeating-linear-gradient(132deg, #6e5739 0 1px, #ddc69b 1px 2px, #9b8058 2px 3px, #f0dfbd 3px 4px, #806744 4px 5px);
+      box-shadow: inset 1px 0 1px rgba(255, 250, 229, .75), inset -2px 0 2px rgba(29, 20, 12, .65), 1px 0 2px rgba(0, 0, 0, .45);
+    }
+
+    .theme-pull__knob {
+      position: absolute;
+      top: calc(var(--cord-length) + var(--pull-distance) - 2px);
+      left: 50%;
+      width: 42px;
+      height: 70px;
+      padding: 0;
+      transform: translateX(-50%);
+      appearance: none;
+      border: 1px solid rgba(67, 38, 19, .8);
+      border-radius: 48% 48% 43% 43% / 22% 22% 56% 56%;
+      background: radial-gradient(ellipse at 30% 23%, rgba(240, 197, 138, .78), transparent 24%), linear-gradient(90deg, #402315 0%, #88532d 17%, #bd8250 35%, #754326 52%, #a66c3d 72%, #3b2116 100%);
+      box-shadow: inset 2px 0 3px rgba(255, 217, 168, .35), inset -3px 0 4px rgba(25, 13, 8, .72), 5px 10px 14px rgba(0, 0, 0, .42);
+      cursor: grab;
+      pointer-events: auto;
+      touch-action: none;
+      transition: top .24s cubic-bezier(.2, .8, .25, 1), transform .22s ease, box-shadow .22s ease;
+    }
+
+    .theme-pull__knob::before {
+      position: absolute;
+      inset: 13px 10px 9px;
+      border-radius: 45% 45% 50% 50%;
+      background: repeating-linear-gradient(92deg, transparent 0 4px, rgba(42, 22, 12, .22) 5px, transparent 7px, rgba(255, 207, 151, .17) 9px, transparent 11px);
+      content: "";
+    }
+
+    .theme-pull__knob::after {
+      position: absolute;
+      top: -5px;
+      left: 50%;
+      width: 20px;
+      height: 11px;
+      transform: translateX(-50%);
+      border: 1px solid rgba(69, 48, 23, .8);
+      border-radius: 3px 3px 2px 2px;
+      background: linear-gradient(90deg, #765c31, #e1c47d 30%, #a28245 65%, #564122);
+      box-shadow: 0 2px 3px rgba(0, 0, 0, .45);
+      content: "";
+    }
+
+    .theme-pull__knob:hover {
+      transform: translateX(-50%) rotate(2deg);
+      box-shadow: inset 2px 0 3px rgba(255, 217, 168, .4), inset -3px 0 4px rgba(25, 13, 8, .72), 7px 12px 17px rgba(0, 0, 0, .5);
+    }
+
+    .theme-pull.is-pulling .theme-pull__knob {
+      cursor: grabbing;
+      transform: translateX(-50%) rotate(-3deg);
+      transition-duration: .04s;
+    }
+
+    .theme-pull__knob:focus-visible {
+      outline: 2px solid #c084fc;
+      outline-offset: 5px;
+    }
+
+    @media (max-width: 640px) {
+      .theme-pull {
+        right: 8px;
+        transform: scale(.82);
+        transform-origin: top right;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .theme-pull__knob {
+        transition: none;
+      }
+    }
+
+    /* skill tag */
+    .stag {
+      transition: border-color .18s
+    }
+
+    [x-cloak] {
+      display: none !important
+    }
+  </style>
+</head>
+
+<body class="bg-[#090816] dark:bg-[#060512] text-zinc-900 dark:text-zinc-100 antialiased relative">
+
+  <div class="scroll-progress" aria-hidden="true" :style="{ transform: 'scaleX(' + scrollProgress / 100 + ')' }"></div>
+
+  <!-- ═══ NAV ═══ -->
+  <header class="fixed inset-x-0 top-0 z-50 transition-all duration-300"
+    :class="sc?'bg-white/90 dark:bg-zinc-950/90 backdrop-blur-md shadow-sm shadow-black/5':''">
+    <nav class="max-w-6xl mx-auto px-6 pr-24 h-16 flex items-center justify-between" aria-label="Main navigation">
+
+      <a href="#hero" class="font-display font-extrabold text-2xl md:text-3xl tracking-tight relative z-10 hover:opacity-90 transition-opacity">
+        <span class="text-zinc-900 dark:text-white">Sushant</span><span class="text-accent">cpp</span>
+      </a>
+
+      <ul class="hidden md:flex items-center gap-8 text-sm" role="list">
+        <li><a href="#about"
+            class="nl text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
+            :class="s==='about'?'on !text-zinc-900 dark:!text-white':''">About</a></li>
+        <li><a href="#team"
+          class="nl text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
+          :class="s==='team'?'on !text-zinc-900 dark:!text-white':''">Profile</a></li>
+        <li><a href="#work"
+            class="nl text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
+            :class="s==='work'?'on !text-zinc-900 dark:!text-white':''">Work</a></li>
+        <li><a href="#services"
+            class="nl text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
+            :class="s==='services'?'on !text-zinc-900 dark:!text-white':''">Services</a></li>
+        <li><a href="#contact"
+            class="nl text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
+            :class="s==='contact'?'on !text-zinc-900 dark:!text-white':''">Contact</a></li>
+      </ul>
+
+      <div class="flex items-center gap-3">
+        <!-- contact nav button -->
+        <a href="#contact"
+          class="hidden md:inline-flex items-center gap-2 shimmer bg-accent text-white text-sm font-medium px-5 py-2 rounded-full hover:bg-accent-light transition-colors">
+          Contact <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 8l4 4m0 0l-4 4m4-4H3" />
+          </svg>
+        </a>
+        <!-- hamburger -->
+        <button @click="mm=!mm"
+          class="md:hidden w-9 h-9 flex items-center justify-center rounded-full border border-zinc-200 dark:border-zinc-800"
+          :aria-expanded="mm" aria-label="Toggle menu">
+          <svg x-show="!mm" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+          <svg x-show="mm" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+    </nav>
+
+    <!-- mobile menu -->
+    <div x-show="mm" x-cloak x-transition:enter="transition ease-out duration-200"
+      x-transition:enter-start="opacity-0 -translate-y-2" x-transition:enter-end="opacity-100 translate-y-0"
+      x-transition:leave="transition ease-in duration-150" x-transition:leave-start="opacity-100 translate-y-0"
+      x-transition:leave-end="opacity-0 -translate-y-2"
+      class="md:hidden bg-white dark:bg-zinc-950 border-t border-zinc-100 dark:border-zinc-900">
+      <ul class="flex flex-col px-6 py-5 gap-4 text-sm font-medium" role="list">
+        <li><a href="#about" @click="mm=false"
+            class="block text-zinc-700 dark:text-zinc-300 hover:text-accent transition-colors">About</a></li>
+        <li><a href="#team" @click="mm=false"
+          class="block text-zinc-700 dark:text-zinc-300 hover:text-accent transition-colors">Profile</a></li>
+        <li><a href="#work" @click="mm=false"
+            class="block text-zinc-700 dark:text-zinc-300 hover:text-accent transition-colors">Work</a></li>
+        <li><a href="#services" @click="mm=false"
+            class="block text-zinc-700 dark:text-zinc-300 hover:text-accent transition-colors">Services</a></li>
+        <li><a href="#contact" @click="mm=false"
+            class="block text-zinc-700 dark:text-zinc-300 hover:text-accent transition-colors">Contact</a></li>
+        <li class="pt-2 border-t border-zinc-100 dark:border-zinc-900">
+          <a href="#contact" @click="mm=false"
+            class="inline-flex shimmer bg-accent text-white font-medium text-sm px-5 py-2.5 rounded-full">Contact →</a>
+        </li>
+      </ul>
+    </div>
+  </header>
+
+  <div class="theme-pull" :class="{ 'is-pulling': isPulling }" :style="{ '--pull-distance': pullDistance + 'px' }">
+    <span class="theme-pull__mount" aria-hidden="true"></span>
+    <span class="theme-pull__cord" aria-hidden="true"></span>
+    <button class="theme-pull__knob" type="button"
+      @pointerdown="startThemePull($event)"
+      @pointermove="moveThemePull($event)"
+      @pointerup="endThemePull($event)"
+      @pointercancel="cancelThemePull()"
+      @click="toggleThemePull()"
+      :aria-label="dark ? 'Switch to day mode' : 'Switch to night mode'"
+      :title="dark ? 'Pull for day mode' : 'Pull for night mode'"></button>
+  </div>
+
+  <main>
+
+    <!-- ═══ HERO ═══ -->
+    <section id="hero" class="relative min-h-screen flex items-center pt-16 overflow-hidden">
+      <div class="relative z-10 max-w-6xl mx-auto px-6 py-24 w-full">
+        <div class="grid lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+          <div class="lg:col-span-12 text-center">
+            <p
+              class="reveal text-xs font-semibold text-purple-400 tracking-widest uppercase mb-4 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-purple-500/10 border border-purple-500/20 backdrop-blur-md">
+              <span class="w-2 h-2 rounded-full bg-green-400 animate-pulse shadow-[0_0_8px_rgba(74,222,128,0.8)]"></span>
+              Available for work
+            </p>
+            <h1
+              class="reveal d1 font-display font-bold text-5xl md:text-6xl lg:text-7xl leading-[1.05] tracking-tight text-zinc-900 dark:text-white mb-6 min-h-[1.2em]">
+              <span id="hero-typed-text" class="justify-center"></span>
+            </h1>
+            <p
+              class="reveal d2 text-lg md:text-xl text-zinc-500 dark:text-zinc-400 font-light leading-relaxed max-w-md mx-auto mb-10">
+              I'm Sushant, a developer based in Nepal specializing in <strong
+                class="font-medium text-zinc-700 dark:text-purple-200">C++, reverse engineering, and practical software solutions</strong>. I build reliable tools and digital experiences by solving difficult technical problems.
+            </p>
+            <div class="reveal d3 flex flex-wrap justify-center gap-4">
+              <a href="#work"
+                class="shimmer inline-flex items-center gap-2.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-medium px-8 py-3.5 rounded-full shadow-lg shadow-purple-500/25 border border-purple-400/30 transition-all text-sm group">
+                <span>View my work</span>
+                <svg class="w-4 h-4 transition-transform group-hover:translate-y-0.5" fill="none" viewBox="0 0 24 24"
+                  stroke="currentColor" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                </svg>
+              </a>
+              <a href="#contact"
+                class="inline-flex items-center gap-2 bg-white/5 dark:bg-purple-950/20 backdrop-blur-md border border-purple-500/30 text-purple-200 font-medium px-8 py-3.5 rounded-full hover:bg-purple-500/20 hover:border-purple-400/60 transition-all text-sm">
+                Get in touch
+              </a>
+            </div>
+            <div class="reveal d4 grid grid-cols-3 gap-3 md:gap-4 mt-12 pt-8 border-t border-purple-500/20 max-w-lg mx-auto">
+              <div
+                class="bg-white/5 dark:bg-purple-950/20 backdrop-blur-md border border-white/10 dark:border-purple-500/20 rounded-2xl p-4 transition-all hover:border-purple-500/40 hover:-translate-y-1 shadow-lg shadow-purple-950/20">
+                <p
+                  class="font-display font-bold text-2xl md:text-3xl text-transparent bg-clip-text bg-gradient-to-r from-purple-300 via-purple-400 to-indigo-400">
+                  15+</p>
+                <p class="text-xs text-zinc-400 dark:text-purple-200/70 mt-1 font-medium">Projects built</p>
+              </div>
+              <div
+                class="bg-white/5 dark:bg-purple-950/20 backdrop-blur-md border border-white/10 dark:border-purple-500/20 rounded-2xl p-4 transition-all hover:border-purple-500/40 hover:-translate-y-1 shadow-lg shadow-purple-950/20">
+                <p
+                  class="font-display font-bold text-2xl md:text-3xl text-transparent bg-clip-text bg-gradient-to-r from-purple-300 via-purple-400 to-indigo-400">
+                  2+ Years</p>
+                <p class="text-xs text-zinc-400 dark:text-purple-200/70 mt-1 font-medium">Experience</p>
+              </div>
+              <div
+                class="bg-white/5 dark:bg-purple-950/20 backdrop-blur-md border border-white/10 dark:border-purple-500/20 rounded-2xl p-4 transition-all hover:border-purple-500/40 hover:-translate-y-1 shadow-lg shadow-purple-950/20">
+                <p
+                  class="font-display font-bold text-2xl md:text-3xl text-transparent bg-clip-text bg-gradient-to-r from-purple-300 via-purple-400 to-indigo-400">
+                  100%</p>
+                <p class="text-xs text-zinc-400 dark:text-purple-200/70 mt-1 font-medium">Clean Code</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══ ABOUT ═══ -->
+    <section id="about" class="py-24 bg-zinc-50 dark:bg-zinc-900/40">
+      <div class="max-w-6xl mx-auto px-6">
+        <div class="max-w-3xl mx-auto text-center">
+          <p class="reveal text-xs font-medium text-accent tracking-widest uppercase mb-3">About Sushant</p>
+          <h2 class="reveal d1 font-display font-bold text-4xl md:text-5xl text-zinc-900 dark:text-white leading-tight mb-6">
+            Software built<br>with curiosity
+          </h2>
+          <p class="reveal d2 text-zinc-500 dark:text-zinc-400 leading-relaxed">
+            I'm Sushant, a software and C++ developer based in Nepal. I build practical tools and reliable software, with a focus on understanding how systems work under the hood.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══ TEAM ═══ -->
+    <section id="team" class="py-24">
+      <div class="max-w-6xl mx-auto px-6">
+        <div class="max-w-2xl mb-12">
+          <p class="reveal text-xs font-medium text-accent tracking-widest uppercase mb-3">Developer</p>
+          <h2 class="reveal d1 font-display font-bold text-4xl md:text-5xl text-zinc-900 dark:text-white leading-tight mb-5">
+            Sushant<br>Software Developer
+          </h2>
+          <p class="reveal d2 text-zinc-500 dark:text-zinc-400 leading-relaxed">
+            I build software, tools, and interfaces with a focus on C++, problem-solving, and reliable engineering.
+          </p>
+        </div>
+
+        <div class="grid max-w-3xl mx-auto gap-6">
+          <article class="reveal d1 card-h bg-zinc-100 dark:bg-zinc-900 rounded-3xl p-7 md:p-9 border border-zinc-200 dark:border-zinc-800 hover:border-purple-500/50">
+            <img src="./sushant.jpg?v=2" alt="Sushant" class="w-full aspect-[4/3] object-cover rounded-2xl border border-zinc-200 dark:border-zinc-800 mb-7" loading="lazy">
+            <div class="flex items-start gap-5 mb-7">
+              <img src="./sushant.jpg?v=2" alt="" aria-hidden="true" class="w-16 h-16 shrink-0 rounded-2xl object-cover shadow-lg shadow-purple-500/20">
+              <div>
+                <p class="text-xs font-medium text-accent tracking-widest uppercase mb-1">Lead Developer</p>
+                <h3 class="font-display font-bold text-2xl text-zinc-900 dark:text-white">Sushant</h3>
+                <p class="text-sm text-zinc-500 dark:text-zinc-400 mt-1">18 years old · Nepal · Gandaki University</p>
+              </div>
+            </div>
+            <div class="space-y-4 text-sm text-zinc-500 dark:text-zinc-400 leading-relaxed">
+              <p>I'm Sushant, an 18-year-old developer based in Nepal and an Expert in Reverse Engineering. Currently a student at Gandaki University studying the BIT (Bachelor of Information Technology) course, I am still learning, building, and grinding every single day to expand my capabilities.</p>
+              <p>I enjoy working with C++, exploring how software works under the hood, solving technical problems, and turning ideas into fast, reliable, and clean solutions. Alongside software engineering and reverse engineering, I also love doing trading and analyzing financial markets. When I'm not coding, I'm usually trading, experimenting with new ideas, or refining my development skills.</p>
+              <div class="pt-3 border-t border-zinc-200 dark:border-zinc-800">
+                <h4 class="text-xs font-medium text-accent tracking-widest uppercase mb-2">Practice</h4>
+                <p>My main focus is C++ development, with experience working with modern C++, STL, object-oriented programming, memory management, debugging, multithreading, and native Windows development. I also work with C, Python, JavaScript, HTML/CSS, Git, Qt, Visual Studio, Windows, and APIs, using each where it makes sense for the project. I enjoy development that requires problem-solving, code analysis, debugging, performance optimization, and understanding how systems work beneath the surface.</p>
+              </div>
+              <div>
+                <h4 class="text-xs font-medium text-accent tracking-widest uppercase mb-2">Experience</h4>
+                <p>Over the past 2+ years, I've worked independently on personal and client projects involving software development, tools, interfaces, and developer-focused applications. My experience includes building projects with C++, scripting, UI development, APIs, debugging, reverse engineering, and system-level concepts. Along the way, I've focused on writing maintainable code, solving real technical problems, and continuously learning through hands-on development.</p>
+              </div>
+              <div>
+                <h4 class="text-xs font-medium text-accent tracking-widest uppercase mb-2">Stack &amp; tools</h4>
+                <div class="flex flex-wrap gap-2" role="list" aria-label="Sushant's skills">
+                  <span role="listitem" class="stag text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 px-3 py-1.5 rounded-full hover:border-accent">C++ / Modern C++</span>
+                  <span role="listitem" class="stag text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 px-3 py-1.5 rounded-full hover:border-accent">C</span>
+                  <span role="listitem" class="stag text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 px-3 py-1.5 rounded-full hover:border-accent">Python</span>
+                  <span role="listitem" class="stag text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 px-3 py-1.5 rounded-full hover:border-accent">JavaScript</span>
+                  <span role="listitem" class="stag text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 px-3 py-1.5 rounded-full hover:border-accent">HTML / CSS</span>
+                  <span role="listitem" class="stag text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 px-3 py-1.5 rounded-full hover:border-accent">Qt</span>
+                  <span role="listitem" class="stag text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 px-3 py-1.5 rounded-full hover:border-accent">Visual Studio</span>
+                  <span role="listitem" class="stag text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 px-3 py-1.5 rounded-full hover:border-accent">Windows APIs</span>
+                  <span role="listitem" class="stag text-xs bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 px-3 py-1.5 rounded-full hover:border-accent">Git</span>
+                </div>
+              </div>
+            </div>
+          </article>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══ WORK ═══ -->
+    <section id="work" class="relative py-24 overflow-hidden">
+      <div class="max-w-6xl mx-auto px-6">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
+          <div>
+            <p class="reveal text-xs font-medium text-accent tracking-widest uppercase mb-3">Projects</p>
+            <h2 class="reveal d1 font-display font-bold text-4xl md:text-5xl text-zinc-900 dark:text-white">My Creations</h2>
+          </div>
+          <p class="text-xs text-purple-400 font-mono font-medium">14+ Interactive Projects</p>
+        </div>
+
+        <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+
+          <!-- Project 1: Reverse Engineering -->
+          <article class="card-h reveal d1 group rounded-2xl overflow-hidden bg-zinc-100 dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 hover:border-accent">
+            <div class="pf w-full h-52">
+              <img src="https://images.unsplash.com/photo-1555066931-4365d14bab8c?w=800&q=80" alt="Reverse Engineering Framework" loading="lazy">
+            </div>
+            <div class="p-6">
+              <div class="flex flex-wrap gap-2 mb-3">
+                <span class="text-xs bg-purple-500/10 dark:bg-purple-950/40 text-purple-400 dark:text-purple-300 border border-purple-500/30 px-3 py-1 rounded-full">Reverse Engineering</span>
+                <span class="text-xs bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 px-3 py-1 rounded-full">x64 Assembly</span>
+                <span class="text-xs bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 px-3 py-1 rounded-full">C++</span>
+              </div>
+              <h3 class="font-display font-bold text-xl text-zinc-900 dark:text-white mb-2">Binary Inspector &amp; Reverse Engine</h3>
+              <p class="text-sm text-zinc-500 dark:text-zinc-400 leading-relaxed mb-4">Advanced x86/x64 disassembly tool, memory structure inspector, DLL injection handler, and binary offset patcher built with C++.</p>
+            </div>
+          </article>
+
+          <!-- Project 2: Website Design -->
+          <article class="card-h reveal d2 group rounded-2xl overflow-hidden bg-zinc-100 dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 hover:border-accent">
+            <div class="pf w-full h-52">
+              <img src="https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=800&q=80" alt="Modern Website Design" loading="lazy">
+            </div>
+            <div class="p-6">
+              <div class="flex flex-wrap gap-2 mb-3">
+                <span class="text-xs bg-purple-500/10 dark:bg-purple-950/40 text-purple-400 dark:text-purple-300 border border-purple-500/30 px-3 py-1 rounded-full">Website Design</span>
+                <span class="text-xs bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 px-3 py-1 rounded-full">Tailwind CSS</span>
+                <span class="text-xs bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 px-3 py-1 rounded-full">JavaScript</span>
+              </div>
+              <h3 class="font-display font-bold text-xl text-zinc-900 dark:text-white mb-2">Aesthetic Dark Web Platform</h3>
+              <p class="text-sm text-zinc-500 dark:text-zinc-400 leading-relaxed mb-4">High-converting web experience with WebGL liquid background effects, interactive particles, dark purple glassmorphism UI, and ultra-fast rendering.</p>
+            </div>
+          </article>
+
+          <!-- Project 3: Game Tools -->
+          <article class="card-h reveal d3 group rounded-2xl overflow-hidden bg-zinc-100 dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 hover:border-accent">
+            <div class="pf w-full h-52">
+              <img src="https://images.unsplash.com/photo-1542751371-adc38448a05e?w=800&q=80" alt="Game Tools & Memory Modding" loading="lazy">
+            </div>
+            <div class="p-6">
+              <div class="flex flex-wrap gap-2 mb-3">
+                <span class="text-xs bg-purple-500/10 dark:bg-purple-950/40 text-purple-400 dark:text-purple-300 border border-purple-500/30 px-3 py-1 rounded-full">Game Tools</span>
+                <span class="text-xs bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 px-3 py-1 rounded-full">Win32 API</span>
+                <span class="text-xs bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 px-3 py-1 rounded-full">C++</span>
+              </div>
+              <h3 class="font-display font-bold text-xl text-zinc-900 dark:text-white mb-2">Memory Engine &amp; Game Modding Tools</h3>
+              <p class="text-sm text-zinc-500 dark:text-zinc-400 leading-relaxed mb-4">Real-time memory address scanner, pattern searcher (AOB scan), internal overlay GUI, and process hook manager for desktop games.</p>
+            </div>
+          </article>
+
+          <!-- Project 4: Optimizer -->
+          <article class="card-h reveal d4 group rounded-2xl overflow-hidden bg-zinc-100 dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 hover:border-accent">
+            <div class="pf w-full h-52">
+              <img src="https://images.unsplash.com/photo-1518770660439-4636190af475?w=800&q=80" alt="System Optimizer" loading="lazy">
+            </div>
+            <div class="p-6">
+              <div class="flex flex-wrap gap-2 mb-3">
+                <span class="text-xs bg-purple-500/10 dark:bg-purple-950/40 text-purple-400 dark:text-purple-300 border border-purple-500/30 px-3 py-1 rounded-full">Optimizer</span>
+                <span class="text-xs bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 px-3 py-1 rounded-full">Modern C++</span>
+                <span class="text-xs bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 px-3 py-1 rounded-full">STL</span>
+              </div>
+              <h3 class="font-display font-bold text-xl text-zinc-900 dark:text-white mb-2">System Memory &amp; CPU Optimizer</h3>
+              <p class="text-sm text-zinc-500 dark:text-zinc-400 leading-relaxed mb-4">Low-level Windows optimization utility that cleans RAM allocations, reduces system latency, and optimizes CPU thread scheduling for high workloads.</p>
+            </div>
+          </article>
+
+          <!-- Project 5: Auditing -->
+          <article class="card-h reveal d5 group rounded-2xl overflow-hidden bg-zinc-100 dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 hover:border-accent">
+            <div class="pf w-full h-52">
+              <img src="https://images.unsplash.com/photo-1563986768609-322da13575f3?w=800&q=80" alt="Security & Auditing Engine" loading="lazy">
+            </div>
+            <div class="p-6">
+              <div class="flex flex-wrap gap-2 mb-3">
+                <span class="text-xs bg-purple-500/10 dark:bg-purple-950/40 text-purple-400 dark:text-purple-300 border border-purple-500/30 px-3 py-1 rounded-full">Code Auditing</span>
+                <span class="text-xs bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 px-3 py-1 rounded-full">Security Audit</span>
+                <span class="text-xs bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 px-3 py-1 rounded-full">C/C++</span>
+              </div>
+              <h3 class="font-display font-bold text-xl text-zinc-900 dark:text-white mb-2">Vulnerability &amp; Code Auditing Framework</h3>
+              <p class="text-sm text-zinc-500 dark:text-zinc-400 leading-relaxed mb-4">Automated code analysis engine for detecting memory leaks, buffer overflows, double frees, and unsafe API usage in C and C++ source bases.</p>
+            </div>
+          </article>
+
+          <!-- Project 6: Quant Trading -->
+          <article class="card-h reveal d1 group rounded-2xl overflow-hidden bg-zinc-100 dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 hover:border-accent">
+            <div class="pf w-full h-52">
+              <img src="https://images.unsplash.com/photo-1611974789855-9c2a0a7236a3?w=800&q=80" alt="Financial Market Quantitative Trading Bot" loading="lazy">
+            </div>
+            <div class="p-6">
+              <div class="flex flex-wrap gap-2 mb-3">
+                <span class="text-xs bg-purple-500/10 dark:bg-purple-950/40 text-purple-400 dark:text-purple-300 border border-purple-500/30 px-3 py-1 rounded-full">Quant Trading</span>
+                <span class="text-xs bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 px-3 py-1 rounded-full">C++20</span>
+                <span class="text-xs bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 px-3 py-1 rounded-full">Financial Markets</span>
+              </div>
+              <h3 class="font-display font-bold text-xl text-zinc-900 dark:text-white mb-2">Quant Trading &amp; Order Book Engine</h3>
+              <p class="text-sm text-zinc-500 dark:text-zinc-400 leading-relaxed mb-4">High-frequency algorithmic trading system built in C++20 for order book analysis, strategy backtesting, and low-latency market execution.</p>
+            </div>
+          </article>
+
+          <!-- Project 7: PE Header & Kernel Driver -->
+          <article class="card-h reveal d2 group rounded-2xl overflow-hidden bg-zinc-100 dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 hover:border-accent">
+            <div class="pf w-full h-52">
+              <img src="https://images.unsplash.com/photo-1526374965328-7f61d4dc18c5?w=800&q=80" alt="PE Header & Kernel Driver Inspector" loading="lazy">
+            </div>
+            <div class="p-6">
+              <div class="flex flex-wrap gap-2 mb-3">
+                <span class="text-xs bg-purple-500/10 dark:bg-purple-950/40 text-purple-400 dark:text-purple-300 border border-purple-500/30 px-3 py-1 rounded-full">Reverse Engineering</span>
+                <span class="text-xs bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 px-3 py-1 rounded-full">Windows Kernel</span>
+                <span class="text-xs bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 px-3 py-1 rounded-full">C++</span>
+              </div>
+              <h3 class="font-display font-bold text-xl text-zinc-900 dark:text-white mb-2">PE Header &amp; Kernel Driver Inspector</h3>
+              <p class="text-sm text-zinc-500 dark:text-zinc-400 leading-relaxed mb-4">Low-level PE format parser, section layout dumper, import/export table reconstructor, and driver signature verifier for binary research.</p>
+            </div>
+          </article>
+
+          <!-- Project 8: ImGui Native UI -->
+          <article class="card-h reveal d3 group rounded-2xl overflow-hidden bg-zinc-100 dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 hover:border-accent">
+            <div class="pf w-full h-52">
+              <img src="https://images.unsplash.com/photo-1550745165-9bc0b252726f?w=800&q=80" alt="ImGui Native Desktop UI Suite" loading="lazy">
+            </div>
+            <div class="p-6">
+              <div class="flex flex-wrap gap-2 mb-3">
+                <span class="text-xs bg-purple-500/10 dark:bg-purple-950/40 text-purple-400 dark:text-purple-300 border border-purple-500/30 px-3 py-1 rounded-full">GUI Development</span>
+                <span class="text-xs bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 px-3 py-1 rounded-full">Dear ImGui</span>
+                <span class="text-xs bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 px-3 py-1 rounded-full">DirectX 11</span>
+              </div>
+              <h3 class="font-display font-bold text-xl text-zinc-900 dark:text-white mb-2">ImGui Desktop Suite &amp; Hardware Overlay</h3>
+              <p class="text-sm text-zinc-500 dark:text-zinc-400 leading-relaxed mb-4">Sleek, hardware-accelerated desktop overlay interface created with Dear ImGui, DirectX 11 backend, custom animations, and theme switcher.</p>
+            </div>
+          </article>
+
+          <!-- Project 9: Network Packet Sniffer -->
+          <article class="card-h reveal d4 group rounded-2xl overflow-hidden bg-zinc-100 dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 hover:border-accent">
+            <div class="pf w-full h-52">
+              <img src="https://images.unsplash.com/photo-1544197150-b99a580bb7a8?w=800&q=80" alt="Multi-threaded Network Packet Sniffer" loading="lazy">
+            </div>
+            <div class="p-6">
+              <div class="flex flex-wrap gap-2 mb-3">
+                <span class="text-xs bg-purple-500/10 dark:bg-purple-950/40 text-purple-400 dark:text-purple-300 border border-purple-500/30 px-3 py-1 rounded-full">Networking</span>
+                <span class="text-xs bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 px-3 py-1 rounded-full">WinPcap</span>
+                <span class="text-xs bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 px-3 py-1 rounded-full">C++</span>
+              </div>
+              <h3 class="font-display font-bold text-xl text-zinc-900 dark:text-white mb-2">Network Packet Sniffer &amp; Analyzer</h3>
+              <p class="text-sm text-zinc-500 dark:text-zinc-400 leading-relaxed mb-4">Multi-threaded packet interception engine parsing raw Ethernet/IP/TCP streams, identifying suspicious network signatures, and graphing throughput.</p>
+            </div>
+          </article>
+
+          <!-- Project 10: Algorithmic Risk Management Engine -->
+          <article class="card-h reveal d5 group rounded-2xl overflow-hidden bg-zinc-100 dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 hover:border-accent">
+            <div class="pf w-full h-52">
+              <img src="https://images.unsplash.com/photo-1642543492481-44e81e3914a7?w=800&q=80" alt="Algorithmic Risk Management Engine" loading="lazy">
+            </div>
+            <div class="p-6">
+              <div class="flex flex-wrap gap-2 mb-3">
+                <span class="text-xs bg-purple-500/10 dark:bg-purple-950/40 text-purple-400 dark:text-purple-300 border border-purple-500/30 px-3 py-1 rounded-full">Trading Systems</span>
+                <span class="text-xs bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 px-3 py-1 rounded-full">Risk Analytics</span>
+                <span class="text-xs bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 px-3 py-1 rounded-full">Python / C++</span>
+              </div>
+              <h3 class="font-display font-bold text-xl text-zinc-900 dark:text-white mb-2">Algorithmic Risk Management System</h3>
+              <p class="text-sm text-zinc-500 dark:text-zinc-400 leading-relaxed mb-4">Real-time risk analytics engine computing Value at Risk (VaR), dynamic position sizing, trailing stop loss triggers, and portfolio exposure limits.</p>
+            </div>
+          </article>
+
+          <!-- Project 11: Anti-Cheat Signal Detection Engine -->
+          <article class="card-h reveal d1 group rounded-2xl overflow-hidden bg-zinc-100 dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 hover:border-accent">
+            <div class="pf w-full h-52">
+              <img src="https://images.unsplash.com/photo-1562813733-b31f71025d54?w=800&q=80" alt="Anti-Cheat Signal Detection Engine" loading="lazy">
+            </div>
+            <div class="p-6">
+              <div class="flex flex-wrap gap-2 mb-3">
+                <span class="text-xs bg-purple-500/10 dark:bg-purple-950/40 text-purple-400 dark:text-purple-300 border border-purple-500/30 px-3 py-1 rounded-full">Security</span>
+                <span class="text-xs bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 px-3 py-1 rounded-full">Memory Integrity</span>
+                <span class="text-xs bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 px-3 py-1 rounded-full">C++</span>
+              </div>
+              <h3 class="font-display font-bold text-xl text-zinc-900 dark:text-white mb-2">Anti-Cheat &amp; Memory Integrity Scanner</h3>
+              <p class="text-sm text-zinc-500 dark:text-zinc-400 leading-relaxed mb-4">Real-time integrity monitor validating code section hashes, detecting inline API hooks, preventing thread hijacking, and flagging unmapped executable pages.</p>
+            </div>
+          </article>
+
+          <!-- Project 12: SIMD Matrix Library -->
+          <article class="card-h reveal d2 group rounded-2xl overflow-hidden bg-zinc-100 dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 hover:border-accent">
+            <div class="pf w-full h-52">
+              <img src="https://images.unsplash.com/photo-1509228468518-180dd4864904?w=800&q=80" alt="High-Performance Math & Matrix Library" loading="lazy">
+            </div>
+            <div class="p-6">
+              <div class="flex flex-wrap gap-2 mb-3">
+                <span class="text-xs bg-purple-500/10 dark:bg-purple-950/40 text-purple-400 dark:text-purple-300 border border-purple-500/30 px-3 py-1 rounded-full">C++ Math</span>
+                <span class="text-xs bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 px-3 py-1 rounded-full">AVX2 / SIMD</span>
+                <span class="text-xs bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 px-3 py-1 rounded-full">STL</span>
+              </div>
+              <h3 class="font-display font-bold text-xl text-zinc-900 dark:text-white mb-2">AVX2 Accelerated Matrix Math Library</h3>
+              <p class="text-sm text-zinc-500 dark:text-zinc-400 leading-relaxed mb-4">Header-only C++20 SIMD linear algebra library optimized for matrix multiplication, vector transformations, and fast 3D graphics calculations.</p>
+            </div>
+          </article>
+
+          <!-- Project 13: Bit & Assembly Obfuscator -->
+          <article class="card-h reveal d3 group rounded-2xl overflow-hidden bg-zinc-100 dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 hover:border-accent">
+            <div class="pf w-full h-52">
+              <img src="https://images.unsplash.com/photo-1558494949-ef010cbdcc31?w=800&q=80" alt="Assembly Code Obfuscator" loading="lazy">
+            </div>
+            <div class="p-6">
+              <div class="flex flex-wrap gap-2 mb-3">
+                <span class="text-xs bg-purple-500/10 dark:bg-purple-950/40 text-purple-400 dark:text-purple-300 border border-purple-500/30 px-3 py-1 rounded-full">Obfuscation</span>
+                <span class="text-xs bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 px-3 py-1 rounded-full">Assembly</span>
+                <span class="text-xs bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 px-3 py-1 rounded-full">Compiler</span>
+              </div>
+              <h3 class="font-display font-bold text-xl text-zinc-900 dark:text-white mb-2">Control Flow Obfuscator &amp; String Protector</h3>
+              <p class="text-sm text-zinc-500 dark:text-zinc-400 leading-relaxed mb-4">Binary security compiler pass applying control flow flattening, opaque predicate insertion, instruction substitution, and string encryption.</p>
+            </div>
+          </article>
+
+          <!-- Project 14: Gandaki Student Portal -->
+          <article class="card-h reveal d4 group rounded-2xl overflow-hidden bg-zinc-100 dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 hover:border-accent">
+            <div class="pf w-full h-52">
+              <img src="https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=800&q=80" alt="Gandaki Student Portal & API Wrapper" loading="lazy">
+            </div>
+            <div class="p-6">
+              <div class="flex flex-wrap gap-2 mb-3">
+                <span class="text-xs bg-purple-500/10 dark:bg-purple-950/40 text-purple-400 dark:text-purple-300 border border-purple-500/30 px-3 py-1 rounded-full">University Portal</span>
+                <span class="text-xs bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 px-3 py-1 rounded-full">JavaScript</span>
+                <span class="text-xs bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 px-3 py-1 rounded-full">BIT API</span>
+              </div>
+              <h3 class="font-display font-bold text-xl text-zinc-900 dark:text-white mb-2">Gandaki University BIT Student Portal</h3>
+              <p class="text-sm text-zinc-500 dark:text-zinc-400 leading-relaxed mb-4">Fast, responsive web portal for Gandaki University BIT students providing course schedule tracking, lab assignment submissions, and API sync.</p>
+            </div>
+          </article>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══ SERVICES ═══ -->
+    <section id="services" class="py-24 bg-zinc-50 dark:bg-zinc-900/40">
+      <div class="max-w-6xl mx-auto px-6">
+        <div class="mb-14">
+          <p class="reveal text-xs font-medium text-accent tracking-widest uppercase mb-3">Specializations &amp;
+            Capabilities</p>
+          <h2 class="reveal d1 font-display font-bold text-4xl md:text-5xl text-zinc-900 dark:text-white">Services &amp;
+            Development</h2>
+        </div>
+        <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+
+          <article
+            class="reveal d1 card-h group bg-white dark:bg-zinc-900 rounded-2xl p-7 border border-zinc-100 dark:border-zinc-800 hover:border-purple-500/50 transition-all shadow-sm">
+            <div
+              class="w-12 h-12 flex items-center justify-center bg-purple-500/10 dark:bg-purple-950/40 rounded-xl mb-5 group-hover:bg-accent/20 transition-colors">
+              <svg class="w-6 h-6 text-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+              </svg>
+            </div>
+            <h3 class="font-display font-bold text-lg text-zinc-900 dark:text-white mb-2.5">Web Handling</h3>
+            <p class="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">Responsive websites, interactive web experiences, API-connected pages, and reliable browser workflows built for speed and clarity.</p>
+          </article>
+
+          <article
+            class="reveal d2 card-h group bg-white dark:bg-zinc-900 rounded-2xl p-7 border border-zinc-100 dark:border-zinc-800 hover:border-purple-500/50 transition-all shadow-sm">
+            <div
+              class="w-12 h-12 flex items-center justify-center bg-purple-500/10 dark:bg-purple-950/40 rounded-xl mb-5 group-hover:bg-accent/20 transition-colors">
+              <svg class="w-6 h-6 text-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+              </svg>
+            </div>
+            <h3 class="font-display font-bold text-lg text-zinc-900 dark:text-white mb-2.5">Debug the Code</h3>
+            <p class="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">Root-cause analysis, logging, breakpoints, stack traces, crash investigation, API troubleshooting, and practical fixes for difficult bugs.</p>
+          </article>
+
+          <article
+            class="reveal d3 card-h group bg-white dark:bg-zinc-900 rounded-2xl p-7 border border-zinc-100 dark:border-zinc-800 hover:border-purple-500/50 transition-all shadow-sm">
+            <div
+              class="w-12 h-12 flex items-center justify-center bg-purple-500/10 dark:bg-purple-950/40 rounded-xl mb-5 group-hover:bg-accent/20 transition-colors">
+              <svg class="w-6 h-6 text-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 12h14M12 5l7 7-7 7" />
+              </svg>
+            </div>
+            <h3 class="font-display font-bold text-lg text-zinc-900 dark:text-white mb-2.5">Frontend Development</h3>
+            <p class="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">Clean, accessible interfaces with HTML, CSS, JavaScript, responsive layouts, animations, and thoughtful interactions across devices.</p>
+          </article>
+
+          <article
+            class="reveal d4 card-h group bg-white dark:bg-zinc-900 rounded-2xl p-7 border border-zinc-100 dark:border-zinc-800 hover:border-purple-500/50 transition-all shadow-sm">
+            <div
+              class="w-12 h-12 flex items-center justify-center bg-purple-500/10 dark:bg-purple-950/40 rounded-xl mb-5 group-hover:bg-accent/20 transition-colors">
+              <svg class="w-6 h-6 text-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17H3a2 2 0 01-2-2V5a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2h-2" />
+              </svg>
+            </div>
+            <h3 class="font-display font-bold text-lg text-zinc-900 dark:text-white mb-2.5">Backend Systems</h3>
+            <p class="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">REST APIs, asynchronous server logic, database workflows, authentication, and dependable services designed to support real products.</p>
+          </article>
+
+          <article
+            class="reveal d1 card-h group bg-white dark:bg-zinc-900 rounded-2xl p-7 border border-zinc-100 dark:border-zinc-800 hover:border-purple-500/50 transition-all shadow-sm">
+            <div
+              class="w-12 h-12 flex items-center justify-center bg-purple-500/10 dark:bg-purple-950/40 rounded-xl mb-5 group-hover:bg-accent/20 transition-colors">
+              <svg class="w-6 h-6 text-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+              </svg>
+            </div>
+            <h3 class="font-display font-bold text-lg text-zinc-900 dark:text-white mb-2.5">Performance Optimization</h3>
+            <p class="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">Faster load times, smoother interactions, efficient code paths, and practical performance improvements for web and software projects.</p>
+          </article>
+
+          <article
+            class="reveal d2 card-h group bg-white dark:bg-zinc-900 rounded-2xl p-7 border border-zinc-100 dark:border-zinc-800 hover:border-purple-500/50 transition-all shadow-sm">
+            <div
+              class="w-12 h-12 flex items-center justify-center bg-purple-500/10 dark:bg-purple-950/40 rounded-xl mb-5 group-hover:bg-accent/20 transition-colors">
+              <svg class="w-6 h-6 text-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m-9 4h12M7 15h10m-8 4h4M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z" />
+              </svg>
+            </div>
+            <h3 class="font-display font-bold text-lg text-zinc-900 dark:text-white mb-2.5">Reverse Engineering</h3>
+            <p class="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">Binary analysis, code inspection, memory debugging, vulnerability auditing, and low-level software research for complex systems.</p>
+          </article>
+
+        </div>
+      </div>
+    </section>
+
+
+
+    <!-- ═══ CONTACT ═══ -->
+    <section id="contact" class="py-24">
+      <div class="max-w-6xl mx-auto px-6">
+        <div class="bg-zinc-900 dark:bg-zinc-800 rounded-3xl p-10 md:p-16 relative overflow-hidden">
+          <div class="absolute top-0 right-0 w-64 h-64 bg-accent/20 rounded-full blur-3xl pointer-events-none"
+            aria-hidden="true"></div>
+          <div class="absolute bottom-0 left-0 w-40 h-40 bg-accent/10 rounded-full blur-2xl pointer-events-none"
+            aria-hidden="true"></div>
+
+          <div class="relative z-10 grid md:grid-cols-2 gap-12 items-start">
+
+            <div>
+              <p class="reveal text-xs font-medium text-accent tracking-widest uppercase mb-3">Get in touch</p>
+              <h2 class="reveal d1 font-display font-bold text-4xl md:text-5xl text-white leading-tight mb-5">Let's
+                work<br>together</h2>
+              <p class="reveal d2 text-zinc-400 leading-relaxed mb-8">I'm an 18-year-old software developer, C++ programmer, and BIT student at Gandaki University specializing in reverse engineering, system architecture, game tools, and high-performance web solutions. For custom software, auditing, or technical inquiries, let's talk.</p>
+
+              <div class="reveal d3 flex flex-col gap-4">
+                <a href="https://www.instagram.com/hot.iccream/" rel="noopener noreferrer" target="_blank"
+                  class="group flex items-center gap-3 text-zinc-400 hover:text-white transition-colors">
+                  <span
+                    class="w-9 h-9 flex items-center justify-center bg-zinc-800 rounded-lg group-hover:bg-accent/20 transition-colors shrink-0">
+                    <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z"/>
+                    </svg>
+                  </span>
+                  <span class="text-sm">instagram.com/hot.iccream</span>
+                </a>
+              </div>
+            </div>
+
+            <div class="reveal d2">
+              <form @submit.prevent="submitForm($event)" novalidate>
+                <div class="flex flex-col gap-4">
+                  <div x-show="formSent" x-cloak class="p-4 bg-purple-950/80 border border-purple-500/50 text-purple-200 text-sm rounded-xl flex items-center gap-3 backdrop-blur-md animate-fade-in">
+                    <svg class="w-5 h-5 text-purple-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                    <span>Message Sent Successfully! Sushant will get back to you soon.</span>
+                  </div>
+                  <div class="grid sm:grid-cols-2 gap-4">
+                    <div>
+                      <label for="fname" class="block text-xs font-medium text-zinc-400 mb-1.5">Name <span
+                          aria-hidden="true">*</span></label>
+                      <input type="text" id="fname" name="name" placeholder="Your Name" required autocomplete="name"
+                        class="w-full bg-zinc-800 border border-zinc-700 text-white text-sm rounded-xl px-4 py-3 placeholder-zinc-600 focus:outline-none focus:border-accent transition-colors">
+                    </div>
+                    <div>
+                      <label for="femail" class="block text-xs font-medium text-zinc-400 mb-1.5">Email <span
+                          aria-hidden="true">*</span></label>
+                      <input type="email" id="femail" name="email" placeholder="youremail@gmail.com" required
+                        autocomplete="email"
+                        class="w-full bg-zinc-800 border border-zinc-700 text-white text-sm rounded-xl px-4 py-3 placeholder-zinc-600 focus:outline-none focus:border-accent transition-colors">
+                    </div>
+                  </div>
+                  <div>
+                    <label for="fsubject" class="block text-xs font-medium text-zinc-400 mb-1.5">Subject</label>
+                    <input type="text" id="fsubject" name="subject" placeholder="Project inquiry"
+                      class="w-full bg-zinc-800 border border-zinc-700 text-white text-sm rounded-xl px-4 py-3 placeholder-zinc-600 focus:outline-none focus:border-accent transition-colors">
+                  </div>
+                  <div>
+                    <label for="fmessage" class="block text-xs font-medium text-zinc-400 mb-1.5">Message <span
+                        aria-hidden="true">*</span></label>
+                    <textarea id="fmessage" name="message" rows="4" placeholder="Tell me about your project..." required
+                      class="w-full bg-zinc-800 border border-zinc-700 text-white text-sm rounded-xl px-4 py-3 placeholder-zinc-600 focus:outline-none focus:border-accent transition-colors resize-none"></textarea>
+                  </div>
+                  <button type="submit" :disabled="formSending"
+                    class="shimmer w-full bg-accent text-white font-display font-bold text-sm py-3.5 rounded-xl hover:bg-accent-light transition-colors disabled:opacity-75 flex items-center justify-center gap-2">
+                    <span x-show="formSending" class="inline-flex items-center gap-2">
+                      <svg class="animate-spin w-4 h-4 text-white" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                      Sending...
+                    </span>
+                    <span x-show="!formSending">Send message →</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="border-t border-zinc-100 dark:border-zinc-900">
+    <div class="max-w-6xl mx-auto px-6 py-8 flex flex-col sm:flex-row items-center justify-between gap-4">
+      <p class="text-sm text-zinc-400">© <span id="yr"></span> Developed By <span class="font-semibold text-zinc-200">Sushant</span> , All Rights Reserved |</p>
+    </div>
+  </footer>
+
+  <script>
+    function app() {
+      return {
+        dark: false,
+        mm: false,
+        sc: false,
+        s: 'hero',
+        scrollProgress: 0,
+        scrollFrame: null,
+        pullStartY: 0,
+        pullDistance: 0,
+        isPulling: false,
+        pullActivationHandled: false,
+
+        formSending: false,
+        formSent: false,
+
+        startThemePull(event) {
+          this.isPulling = true;
+          this.pullStartY = event.clientY;
+          event.currentTarget.setPointerCapture(event.pointerId);
+        },
+
+        moveThemePull(event) {
+          if (!this.isPulling) return;
+          this.pullDistance = Math.min(82, Math.max(0, event.clientY - this.pullStartY));
+        },
+
+        endThemePull(event) {
+          if (!this.isPulling) return;
+          const distance = Math.max(this.pullDistance, event.clientY - this.pullStartY);
+          if (distance > 28) {
+            this.dark = !this.dark;
+            this.pullActivationHandled = true;
+            setTimeout(() => { this.pullActivationHandled = false; }, 500);
+          }
+          this.isPulling = false;
+          this.pullDistance = 0;
+        },
+
+        cancelThemePull() {
+          this.isPulling = false;
+          this.pullDistance = 0;
+        },
+
+        toggleThemePull() {
+          if (this.pullActivationHandled) {
+            this.pullActivationHandled = false;
+            return;
+          }
+          this.dark = !this.dark;
+        },
+
+        async submitForm(e) {
+          const form = e.target;
+          if (!form.checkValidity()) {
+            form.reportValidity();
+            return;
+          }
+          this.formSending = true;
+          this.formSent = false;
+
+          const name = form.querySelector('[name="name"]').value;
+          const email = form.querySelector('[name="email"]').value;
+          const subject = form.querySelector('[name="subject"]').value || 'Portfolio Contact Inquiry';
+          const message = form.querySelector('[name="message"]').value;
+
+          try {
+            await fetch('https://formsubmit.co/ajax/sushantxd597@gmail.com', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
+              },
+              body: JSON.stringify({
+                name: name,
+                email: email,
+                subject: subject,
+                message: message,
+                _subject: `Portfolio Message from ${name}`
+              })
+            });
+          } catch (err) {
+            // Fallback to mailto link
+            window.location.href = `mailto:sushantxd597@gmail.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent("Name: " + name + "\nEmail: " + email + "\n\nMessage:\n" + message)}`;
+          } finally {
+            this.formSending = false;
+            this.formSent = true;
+            form.reset();
+            setTimeout(() => { this.formSent = false; }, 7000);
+          }
+        },
+
+        init() {
+          // dark mode
+          this.dark = localStorage.getItem('theme') === 'dark' ||
+            (!localStorage.getItem('theme') && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          this.$watch('dark', v => localStorage.setItem('theme', v ? 'dark' : 'light'));
+
+          const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          const scroll3dTargets = [...document.querySelectorAll('#team article, #work article, #services article')];
+          const activeScroll3dTargets = new Set();
+          const updateScroll3d = () => {
+            const viewportCenter = window.innerHeight * 0.5;
+            const range = Math.max(1, window.innerHeight * 0.65);
+            activeScroll3dTargets.forEach(element => {
+              const rect = element.getBoundingClientRect();
+              const progress = Math.max(-1, Math.min(1, (rect.top + rect.height * 0.5 - viewportCenter) / range));
+              element.style.rotate = `x ${-progress * 5}deg`;
+              element.style.translate = `0 ${progress * 14}px`;
+            });
+          };
+
+          if (!reduceMotion && 'IntersectionObserver' in window) {
+            const scroll3dObserver = new IntersectionObserver(entries => {
+              entries.forEach(entry => {
+                const element = entry.target;
+                if (entry.isIntersecting) {
+                  activeScroll3dTargets.add(element);
+                  updateScroll3d();
+                } else {
+                  activeScroll3dTargets.delete(element);
+                  element.style.rotate = '';
+                  element.style.translate = '';
+                }
+              });
+            }, { rootMargin: '80px 0px' });
+
+            scroll3dTargets.forEach(element => {
+              element.classList.add('scroll-3d');
+              element.parentElement.classList.add('scroll-3d-zone');
+              scroll3dObserver.observe(element);
+            });
+          }
+
+          // scroll
+          window.addEventListener('scroll', () => {
+            if (this.scrollFrame !== null) return;
+            this.scrollFrame = requestAnimationFrame(() => {
+              this.scrollFrame = null;
+              const scrollableHeight = document.documentElement.scrollHeight - window.innerHeight;
+              this.scrollProgress = scrollableHeight > 0
+                ? Math.min(100, (window.scrollY / scrollableHeight) * 100)
+                : 0;
+              this.sc = window.scrollY > 20;
+              this.updateSection();
+              updateScroll3d();
+            });
+          }, { passive: true });
+
+          // reveal
+          const io = new IntersectionObserver(entries => {
+            entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } });
+          }, { threshold: 0.1, rootMargin: '0px 0px -40px 0px' });
+          document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+
+          // year
+          document.getElementById('yr').textContent = new Date().getFullYear();
+        },
+
+        updateSection() {
+          const atBottom = (window.innerHeight + window.scrollY) >= document.body.scrollHeight - 60;
+          if (atBottom) { this.s = 'contact'; return; }
+          const ids = ['contact', 'blog', 'services', 'work', 'team', 'about', 'hero'];
+          for (const id of ids) {
+            const el = document.getElementById(id);
+            if (el && window.scrollY >= el.offsetTop - 130) { this.s = id; return; }
+          }
+        }
+      }
+    }
+  </script>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const textElement = document.getElementById('hero-typed-text');
+      if (textElement && window.initTextType) {
+        window.initTextType(textElement, {
+          items: [
+            { prefix: "Hi, I'm ", highlight: "Sushant" },
+            { prefix: "I am a ", highlight: "Web Developer" },
+            { prefix: "I am an ", highlight: "App Developer" },
+            { prefix: "I am a ", highlight: "UI/UX Designer" },
+            { prefix: "I am a ", highlight: "Graphic Designer" },
+            { prefix: "I am a ", highlight: "Cheats Developer" }
+          ],
+          loop: true,
+          typingSpeed: 40,
+          pauseDuration: 2000,
+          deletingSpeed: 20,
+          showCursor: true,
+          cursorCharacter: '|',
+          cursorBlinkDuration: 0.5,
+          highlightColors: ['#C084FC', '#A855F7', '#E879F9']
+        });
+      }
+
+      if (window.initClickSpark) {
+        window.initClickSpark({
+          sparkColor: '#C084FC',
+          sparkSize: 12,
+          sparkRadius: 25,
+          sparkCount: 6,
+          duration: 450,
+          easing: 'ease-out',
+          extraScale: 1.2
+        });
+      }
+
+      if (window.DriftWall && document.getElementById('drift-wall-showcase')) {
+        new window.DriftWall('#drift-wall-showcase', {
+          columns: 5,
+          tileWidth: 210,
+          tileHeight: 138,
+          gap: 20,
+          tilt: 22,
+          turn: -16,
+          perspective: 900,
+          depth: 140,
+          speed: 48,
+          direction: 'up',
+          variance: 0.55,
+          parallax: 0.85,
+          lift: 80,
+          fade: 0.65,
+          dim: 0.65,
+          overlayColor: '#060010'
+        });
+      }
+    });
+  </script>
+  <script src="drift-wall.js"></script>
+
+</body>
+
+</html>
